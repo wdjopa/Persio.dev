@@ -64,6 +64,7 @@ const messages = await fetch(inbox + '/messages').then((r) => r.json())
 const message = messages.messages.find((m) => m.To.some((to) => to.Address === email))
 assert.ok(message)
 const mail = await fetch(inbox + '/message/' + message.ID).then((r) => r.json())
+assert.match(mail.Text, /Your Persio.dev sign-in code is/)
 const code = mail.Text.match(/\b\d{8}\b/)[0]
 await call('/auth/verify', { email, code })
 const token = new URL(db.claim_url).hash.slice(1)

@@ -20,7 +20,7 @@ export async function accountUsage(tx: SQL, id: string) {
       [id],
     )
   ).rows
-  check(user, 401, 'Session expirée.')
+  check(user, 401, 'Session expired.')
   return user
 }
 export async function capacity(tx: SQL, id: string, alreadyLinked = false) {
@@ -30,9 +30,9 @@ export async function capacity(tx: SQL, id: string, alreadyLinked = false) {
   check(
     user.databases < limits.databases + Number(alreadyLinked),
     409,
-    'Limite de bases atteinte. Modifiez votre abonnement.',
+    'Database limit reached. Upgrade your plan to add more databases.',
   )
-  check(user.bytes <= limits.storage * 1048576, 409, 'Stockage insuffisant pour rattacher cette base.')
+  check(user.bytes <= limits.storage * 1048576, 409, 'Insufficient storage to claim this database.')
 }
 export async function meter(tx: SQL, db: string, byKey: boolean, checkStorage: boolean) {
   if (!byKey && !checkStorage) return
@@ -53,7 +53,7 @@ export async function meter(tx: SQL, db: string, byKey: boolean, checkStorage: b
       WHERE api_usage.operations<$2 RETURNING operations`,
       [account ?? db, limits.operations],
     )
-    check(rows.length, 429, 'Quota mensuel atteint. Les données restent disponibles dans la console.')
+    check(rows.length, 429, 'Monthly API quota reached. Your data is still available in the console.')
   }
   if (checkStorage) {
     const [stats] = (
@@ -64,6 +64,6 @@ export async function meter(tx: SQL, db: string, byKey: boolean, checkStorage: b
         [account ?? db],
       )
     ).rows
-    check(Number(stats.size) <= (account ? limits.storage : 5) * 1048576, 413, 'Quota de stockage dépassé.')
+    check(Number(stats.size) <= (account ? limits.storage : 5) * 1048576, 413, 'Storage quota exceeded.')
   }
 }

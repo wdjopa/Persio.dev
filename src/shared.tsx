@@ -1,3 +1,4 @@
+import { t, relativeTime, language, localizeError } from './i18n'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Activity,
@@ -58,11 +59,11 @@ export type Key = {
   prefix: string
 }
 export const sections = {
-  overview: ['Vue d’ensemble', LayoutDashboard],
-  explorer: ['Explorateur', Table2],
-  activity: ['Activité', Activity],
-  keys: ['Clés API', KeyRound],
-  settings: ['Paramètres', Settings2],
+  overview: [t('Overview'), LayoutDashboard],
+  explorer: [t('Explorer'), Table2],
+  activity: [t('Activity'), Activity],
+  keys: [t('API keys'), KeyRound],
+  settings: [t('Settings'), Settings2],
 } as const
 export type Section = keyof typeof sections
 export type Overlay =
@@ -89,25 +90,27 @@ export async function api<T>(path: string, method = 'GET', body?: unknown, versi
   })
   const result = await response.json()
   if (!response.ok)
-    throw Object.assign(new Error(result.error ?? 'Requête impossible.'), { status: response.status })
+    throw Object.assign(new Error(localizeError(result.error ?? t('Request failed.'))), {
+      status: response.status,
+    })
   return result
 }
 export function elapsed(value: string) {
   const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(value)) / 60000))
-  if (!minutes) return 'à l’instant'
-  if (minutes < 60) return 'il y a ' + minutes + ' min'
-  if (minutes < 1440) return 'il y a ' + Math.floor(minutes / 60) + ' h'
-  return 'il y a ' + Math.floor(minutes / 1440) + ' j'
+  if (!minutes) return t('just now')
+  if (minutes < 60) return relativeTime(-minutes, 'minute')
+  if (minutes < 1440) return relativeTime(-Math.floor(minutes / 60), 'hour')
+  return relativeTime(-Math.floor(minutes / 1440), 'day')
 }
 export function date(value: string) {
-  return new Date(value).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })
+  return new Date(value).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' })
 }
 export function size(bytes: number) {
-  if (bytes < 1024) return [String(bytes), 'o']
+  if (bytes < 1024) return [String(bytes), t('B')]
   const mega = bytes >= 1048576
   return [
-    (bytes / (mega ? 1048576 : 1024)).toLocaleString('fr', { maximumFractionDigits: 1 }),
-    mega ? 'Mo' : 'Ko',
+    (bytes / (mega ? 1048576 : 1024)).toLocaleString(language, { maximumFractionDigits: 1 }),
+    mega ? t('MiB') : t('KiB'),
   ]
 }
 export function fields({ _version, _updated_at, _created_at, id, ...data }: DocumentRow) {
@@ -121,15 +124,15 @@ export function CopyButton({ text, label }: { text: string; label?: string }) {
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
     } catch {
-      window.prompt('Copiez le texte', text)
+      window.prompt(t('Copy the text'), text)
     }
   }
   return (
     <button
       type="button"
       className={'icon copy ' + (copied ? 'green' : '')}
-      aria-label={copied ? 'Copié' : label || 'Copier'}
-      title={copied ? 'Copié' : label || 'Copier'}
+      aria-label={copied ? t('Copied') : label || t('Copy')}
+      title={copied ? t('Copied') : label || t('Copy')}
       onClick={copy}
     >
       {copied ? <Check /> : <Copy />}
@@ -177,7 +180,7 @@ export function Modal({
       <div className="dialogBody">
         <div className="row spread">
           <h2>{title}</h2>
-          <button className="icon" aria-label="Fermer" onClick={close}>
+          <button className="icon" aria-label={t('Close')} onClick={close}>
             <X />
           </button>
         </div>
@@ -209,19 +212,19 @@ export function CollectionIcon({ name }: { name: string }) {
   )
 }
 const actions: Record<string, string> = {
-  create: 'Ajout dans',
-  update: 'Modification dans',
-  delete: 'Suppression dans',
-  restore: 'Restauration dans',
-  'key.create': 'Clé API créée',
-  'key.revoke': 'Clé API révoquée',
-  'database.create': 'Base créée',
-  'collection.create': 'Collection créée',
-  claim: 'Base récupérée',
-  settings: 'Paramètres modifiés',
+  create: t('Added to'),
+  update: t('Updated in'),
+  delete: t('Deleted from'),
+  restore: t('Restored in'),
+  'key.create': t('API key created'),
+  'key.revoke': t('API key revoked'),
+  'database.create': t('Database created'),
+  'collection.create': t('Collection created'),
+  claim: t('Database claimed'),
+  settings: t('Settings updated'),
 }
 export function Feed({ logs, open, full = false }: { logs: Log[]; open: (l: Log) => void; full?: boolean }) {
-  if (!logs.length) return <p className="empty">Aucune activité pour le moment.</p>
+  if (!logs.length) return <p className="empty">{t('No activity yet.')}</p>
   return (
     <div className={'feed ' + (full ? 'full' : '')}>
       {logs.map((log) => {

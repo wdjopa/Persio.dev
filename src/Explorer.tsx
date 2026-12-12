@@ -1,3 +1,4 @@
+import { t, documentCount, displayActor } from './i18n'
 import { useState, useEffect, type FormEvent } from 'react'
 import { Braces, ChevronLeft, ChevronRight, Clock3, FilePlus2, Plus, Search, Trash2 } from 'lucide-react'
 import { api, Code, CopyButton, date, elapsed, fields, type Details, type DocumentRow } from './shared'
@@ -64,14 +65,14 @@ export function Explorer({
   return (
     <>
       <div className="pageHead">
-        <h1>Explorateur</h1>
+        <h1>{t('Explorer')}</h1>
         <button className="btn" onClick={create}>
           <Plus />
-          Nouvelle collection
+          {t('New collection')}
         </button>
       </div>
       {!stats ? (
-        <p className="empty panel">Créez une collection pour commencer.</p>
+        <p className="empty panel">{t('Create a collection to get started.')}</p>
       ) : (
         <>
           <div className="toolbar row">
@@ -83,7 +84,7 @@ export function Explorer({
             <div className="inputSearch">
               <Search />
               <input
-                placeholder="Rechercher un document…"
+                placeholder={t('Search documents…')}
                 type="search"
                 value={query}
                 onChange={(e) => {
@@ -94,16 +95,18 @@ export function Explorer({
             </div>
             <button className={'btn ' + (schema ? 'selected' : '')} onClick={() => setSchema(!schema)}>
               <Braces />
-              Schéma
+              {t('Schema')}
             </button>
             <button className="btn primary" onClick={() => edit()}>
               <FilePlus2 />
-              Ajouter
+              {t('Add')}
             </button>
           </div>
           {schema && (
             <div className="schema panel">
-              <h3>Champs déduits des {stats.count} documents</h3>
+              <h3>
+                {t('Fields inferred from')} {documentCount(stats.count)}
+              </h3>
               <Code text={JSON.stringify(stats.fields, null, 2)} />
             </div>
           )}
@@ -115,7 +118,7 @@ export function Explorer({
                   {keys.map((k) => (
                     <th key={k}>{k}</th>
                   ))}
-                  <th>Modification</th>
+                  <th>{t('Last updated')}</th>
                   <th />
                 </tr>
               </thead>
@@ -145,15 +148,17 @@ export function Explorer({
             {!rows.length && (
               <p className="empty">
                 {error ||
-                  (loading ? 'Chargement…' : query ? 'Aucun résultat.' : 'Aucun document sur cette page.')}
+                  (loading ? t('Loading…') : query ? t('No results.') : t('No documents on this page.'))}
               </p>
             )}
           </div>
           <div className="pager row">
-            <span>{stats.count} documents au total</span>
+            <span>
+              {stats.count} {stats.count === 1 ? t('document in total') : t('documents in total')}
+            </span>
             <button
               className="icon"
-              aria-label="Page précédente"
+              aria-label={t('Previous page')}
               disabled={!page}
               onClick={() => setPage(page - 1)}
             >
@@ -162,7 +167,7 @@ export function Explorer({
             {page + 1}
             <button
               className="icon"
-              aria-label="Page suivante"
+              aria-label={t('Next page')}
               disabled={rows.length <= count}
               onClick={() => setPage(page + 1)}
             >
@@ -175,7 +180,15 @@ export function Explorer({
   )
 }
 type Version = { version: number; actor: string; data: object; created_at: string; deleted: boolean }
-export function History({ path, restore }: { path: string; restore: (n: number, version: number) => void }) {
+export function History({
+  path,
+  restore,
+  demoCreatedAt,
+}: {
+  path: string
+  demoCreatedAt?: string
+  restore: (n: number, version: number) => void
+}) {
   const [versions, setVersions] = useState<Version[]>([])
   const [error, setError] = useState('')
   const load = (skip: number) =>
@@ -198,23 +211,23 @@ export function History({ path, restore }: { path: string; restore: (n: number, 
         <div key={v.version}>
           <div className="row spread">
             <strong>
-              Version {v.version} {v.deleted ? '· Suppression' : i === 0 ? '· Actuelle' : ''}
+              Version {v.version} {v.deleted ? t('· Deleted') : i === 0 ? t('· Current') : ''}
             </strong>
             {!!i && !v.deleted && (
               <button className="btn compact" onClick={() => restore(v.version, versions[0].version)}>
-                Restaurer
+                {t('Restore')}
               </button>
             )}
           </div>
           <p>
-            {v.actor} · {date(v.created_at)}
+            {displayActor(v, demoCreatedAt)} · {date(v.created_at)}
           </p>
           {!v.deleted && <Code text={JSON.stringify(v.data, null, 2)} />}
         </div>
       ))}
       {versions.at(-1)?.version! > 1 && (
         <button className="btn" onClick={() => load(versions.length)}>
-          Versions précédentes
+          {t('Older versions')}
         </button>
       )}
     </div>
@@ -242,7 +255,7 @@ export function Editor({
       setError('')
       save(value)
     } catch {
-      setError('JSON invalide. Vérifiez les guillemets, les virgules et les accolades.')
+      setError(t('Invalid JSON. Check your quotes, commas and braces.'))
     }
   }
   return (
@@ -257,7 +270,7 @@ export function Editor({
         </div>
       )}
       <label>
-        Contenu JSON
+        {t('JSON content')}
         <textarea
           className="json"
           value={text}
@@ -270,17 +283,17 @@ export function Editor({
       <div className="row actions">
         {doc && (
           <>
-            <button type="button" className="icon danger" onClick={remove} aria-label="Supprimer">
+            <button type="button" className="icon danger" onClick={remove} aria-label={t('Delete')}>
               <Trash2 />
             </button>
             <button type="button" className="btn" onClick={history}>
               <Clock3 />
-              Historique
+              {t('History')}
             </button>
           </>
         )}
         <button className="btn primary right" disabled={busy}>
-          {doc ? 'Enregistrer' : 'Créer le document'}
+          {doc ? t('Save') : t('Create document')}
         </button>
       </div>
     </form>

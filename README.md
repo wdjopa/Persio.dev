@@ -2,7 +2,7 @@
 
 **Create a persistent JSON database and save your first document in one request.** An AI agent can start without an account, read the inferred schema and hand the database to a human. The human chooses which agent keys stay active. REST, MCP and the JavaScript SDK share the same documents, URLs and version history.
 
-[Guide en français](README.fr.md) · [Coolify](deploy/COOLIFY.md) · [Docker and Stripe](deploy/README.md) · [Agent example](examples/agent.mjs) · [JavaScript SDK](public/persio.js)
+[Coolify](deploy/COOLIFY.md) · [Docker and Stripe](deploy/README.md) · [Agent example](examples/agent.mjs) · [JavaScript SDK](public/persio.js) · [Français](README.fr.md)
 
 ## Run locally
 
@@ -63,7 +63,7 @@ For MCP, connect a Streamable HTTP client to `http://127.0.0.1:4317/mcp` and cal
 2. Review the database ID, document count and permissions. Select only the keys you want to keep. Check the initial agent key if that agent should continue working.
 3. Confirm once. The original administrative credential and all unselected keys are revoked together. The link cannot be used again.
 
-The console supports collections, document editing, activity, version restoration, scoped keys, export and account management. The console is in French. Public quickstarts are available in English and French.
+The console supports collections, document editing, activity, version restoration, scoped keys, export and account management. English is the default for the console, documentation, API, sign-in emails and billing. Select **FR** in the console to use French or **EN** to return to English. The browser remembers that choice. The French home page is at `/fr`.
 
 ## Hosted plans
 

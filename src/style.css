@@ -1166,13 +1166,6 @@ pre {
   .collectionRow {
     grid-template-columns: minmax(0, 1.3fr) 82px minmax(120px, 1fr) 13px;
   }
-  .tableHead span:nth-child(3) {
-    font-size: 0;
-  }
-  .tableHead span:nth-child(3)::before {
-    content: 'Modification';
-    font-size: 12px;
-  }
   .bars {
     gap: 1.5px;
   }
@@ -1582,4 +1575,26 @@ main.accountPage {
 }
 .accountButton:hover {
   color: var(--accent);
+}
+
+.languageSwitch {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 30px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  text-decoration: none;
+}
+.languageSwitch:hover {
+  color: inherit;
+  background: var(--sidebar);
+}
+.authCard .languageSwitch {
+  align-self: flex-end;
 }

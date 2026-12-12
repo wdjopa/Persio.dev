@@ -1,8 +1,12 @@
 # Persio.dev · Guide de la console et des API
 
+[English documentation](README.md)
+
+L’anglais est la langue par défaut. Choisir **FR** dans la console pour passer en français ou **EN** pour revenir à l’anglais.
+
 Une base JSON par application, commune à la console web, aux agents MCP et au SDK JavaScript. Le projet est autonome et fonctionne sur la machine locale, sans inscription. Les données persistent dans PostgreSQL embarqué (PGlite) ou dans une base PostgreSQL configurée par l’opérateur.
 
-Pour la mise en ligne, utiliser le [guide Coolify](deploy/COOLIFY.md) et le [fichier Compose dédié](compose.coolify.yaml).
+Pour la mise en ligne, utiliser le [guide Coolify](deploy/COOLIFY.fr.md) et le [fichier Compose dédié](compose.coolify.yaml).
 
 ## Lancer la console
 

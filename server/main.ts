@@ -10,8 +10,8 @@ if (existsSync('.env')) process.loadEnvFile('.env')
 const hosted = hostedConfig()
 const host = hosted ? '0.0.0.0' : '127.0.0.1'
 if (hosted && process.argv.includes('--dev'))
-  throw new Error('Le mode développement est réservé au serveur local.')
-if (hosted && !process.env.DATABASE_URL) throw new Error('DATABASE_URL est nécessaire pour le mode hébergé.')
+  throw new Error('Development mode is only available on the local server.')
+if (hosted && !process.env.DATABASE_URL) throw new Error('DATABASE_URL is required in hosted mode.')
 
 const port = Number(process.env.PORT ?? 4317)
 const store = await connect(process.env.DATABASE_URL, process.env.DATA_DIR ?? '.data')

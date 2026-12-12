@@ -23,7 +23,7 @@ export const collectionName = z
   .string()
   .regex(
     /^[A-Za-z][A-Za-z0-9_-]{0,62}$/,
-    'Le nom doit commencer par une lettre et contenir uniquement des lettres, chiffres, tirets ou underscores.',
+    'Start with a letter and use only English letters, numbers, hyphens or underscores.',
   )
   .refine(
     (s) =>
@@ -38,7 +38,7 @@ export const collectionName = z
         'constructor',
         'prototype',
       ].includes(s),
-    'Nom réservé.',
+    'Reserved name.',
   )
 export const newKey = z.object({
   name,
@@ -81,7 +81,7 @@ export async function authenticate(
   ) {
     return owner(id)
   }
-  throw new Failure(401, 'Accès refusé. Vérifiez la base et la clé API.')
+  throw new Failure(401, 'Access denied. Check the database ID and API key.')
 }
 export function allow(user: Principal, op: Operation | 'admin', collection?: string) {
   check(
@@ -90,7 +90,7 @@ export function allow(user: Principal, op: Operation | 'admin', collection?: str
         user.permissions.includes(op) &&
         (!collection || !user.scope || collection === user.scope)),
     403,
-    'Permission insuffisante.',
+    'Insufficient permissions.',
   )
 }
 export async function audit(
@@ -144,18 +144,18 @@ export async function provision(tx: SQL, options: z.infer<typeof details>, brows
 }
 
 export function documentBody(data: unknown) {
-  check(data && typeof data === 'object' && !Array.isArray(data), 400, 'Un objet JSON est attendu.')
+  check(data && typeof data === 'object' && !Array.isArray(data), 400, 'Expected a JSON object.')
   for (const key of Object.keys(data)) {
     check(
       !['id', '_version', '_created_at', '_updated_at', '__proto__', 'constructor', 'prototype'].includes(
         key,
       ),
       400,
-      `Champ réservé « ${key} ».`,
+      `Reserved field "${key}".`,
     )
   }
   const json = JSON.stringify(data)
-  check(Buffer.byteLength(json) <= 64 * 1024, 413, 'Document supérieur à 64 Kio.')
+  check(Buffer.byteLength(json) <= 64 * 1024, 413, 'Document exceeds 64 KiB.')
   return json
 }
 export function present(row: any) {
@@ -217,12 +217,12 @@ export async function mutate(
       args,
     )
   ).rows
-  check(old && (!old.deleted || action === 'restore'), 404, 'Document introuvable.')
+  check(old && (!old.deleted || action === 'restore'), 404, 'Document not found.')
   if (match)
     check(
       match === String(old.version) || match === `"${old.version}"`,
       412,
-      'Ce document a changé. Rechargez sa dernière version.',
+      'This document has changed. Reload the latest version.',
     )
   let data = old.data
   if (action === 'restore') {
@@ -234,7 +234,7 @@ export async function mutate(
         [...args, version],
       )
     ).rows
-    check(snapshot, 404, 'Version introuvable.')
+    check(snapshot, 404, 'Version not found.')
     data = snapshot.data
   } else if (action === 'update' || action === 'replace') {
     documentBody(body)

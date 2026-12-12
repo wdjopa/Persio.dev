@@ -34,7 +34,7 @@ const offset = z.coerce.number().int().min(0).max(2147483647).default(0)
 const maxStorage = 50 * 1024 * 1024
 function auth(tx: SQL, req: Request, owner?: string) {
   const header = req.get('authorization')
-  if (header) check(/^Bearer [\w-]+$/i.test(header), 401, 'Clé invalide.')
+  if (header) check(/^Bearer [\w-]+$/i.test(header), 401, 'Invalid API key.')
   return authenticate(tx, String(req.params.db), header?.slice(7), owner)
 }
 
@@ -55,14 +55,14 @@ export function createApp(store: Storage, hosted?: Hosted) {
       ['127.0.0.1', 'localhost', '[::1]'].includes(host) ||
       (hosted && new URL(hosted.origin).hostname === host)
     if (!trusted || !/^[a-zA-Z0-9.\[\]:-]+$/.test(req.get('host') ?? ''))
-      return res.status(403).json({ error: 'Hôte inconnu.' })
+      return res.status(403).json({ error: 'Unknown host.' })
     if (origin && origin !== baseURL(req)) {
       // Only configured web apps with bearer credentials may call the data API cross-origin.
       const moduleRequest = req.path === '/persio.js' && req.method === 'GET'
       const dataRequest =
         req.path.startsWith('/db_') && (req.method === 'OPTIONS' || req.get('authorization'))
       if (!process.env.APP_ORIGINS?.split(',').includes(origin) || !(moduleRequest || dataRequest))
-        return res.status(403).json({ error: 'Origine refusée.' })
+        return res.status(403).json({ error: 'Origin not allowed.' })
       res.set('Access-Control-Allow-Origin', origin).vary('Origin')
       res.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, If-Match')
       res.set('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE')
@@ -111,7 +111,7 @@ export function createApp(store: Storage, hosted?: Hosted) {
   })
   app.post('/console/databases', async (req, res) => {
     const who = await browserOwner(store, req, hosted)
-    check(who, 401, 'Session requise.')
+    check(who, 401, 'A valid session is required.')
     res.status(201).json(
       await store.transaction(async (tx) => {
         if (hosted) await capacity(tx, who)
@@ -129,7 +129,7 @@ export function createApp(store: Storage, hosted?: Hosted) {
         [hash(token)],
       )
     ).rows
-    check(db, 404, 'Lien invalide ou déjà utilisé.')
+    check(db, 404, 'This claim link is invalid or has already been used.')
     const keys = (
       await store.query(
         'SELECT id,name,permissions,scope FROM access_tokens WHERE database_id=$1 AND NOT admin',
@@ -140,7 +140,7 @@ export function createApp(store: Storage, hosted?: Hosted) {
   })
   app.post('/console/claim', async (req, res) => {
     const who = await browserOwner(store, req, hosted)
-    check(who, 401, 'Session requise.')
+    check(who, 401, 'A valid session is required.')
     const token = z.string().min(32).parse(req.body?.token)
     const result = await store.transaction(async (tx) => {
       const [db] = (
@@ -150,7 +150,7 @@ export function createApp(store: Storage, hosted?: Hosted) {
           [who, hash(token)],
         )
       ).rows
-      check(db, 404, 'Lien invalide ou déjà utilisé.')
+      check(db, 404, 'This claim link is invalid or has already been used.')
       if (hosted) await capacity(tx, who, true)
       const keep = z.array(z.string()).max(100).default([]).parse(req.body?.keep)
       await tx.query(
@@ -184,7 +184,7 @@ export function createApp(store: Storage, hosted?: Hosted) {
         if (hosted) await meter(tx, id, !!user.keyId, checkStorage)
         else if (checkStorage) {
           const [stats] = (await tx.query('SELECT live_bytes FROM databases WHERE id=$1', [id])).rows
-          check(Number(stats.live_bytes) <= maxStorage, 413, 'Quota de stockage dépassé.')
+          check(Number(stats.live_bytes) <= maxStorage, 413, 'Storage quota exceeded.')
         }
         return value
       })
@@ -276,7 +276,7 @@ export function createApp(store: Storage, hosted?: Hosted) {
     '/keys',
     handle(async (tx, user, req) => {
       allow(user, 'admin')
-      check(req.body?.permissions?.length, 400, 'Sélectionnez au moins une permission.')
+      check(req.body?.permissions?.length, 400, 'Select at least one permission.')
       return issue(tx, user, newKey.parse(req.body))
     }, 201),
   )
@@ -288,7 +288,7 @@ export function createApp(store: Storage, hosted?: Hosted) {
         'DELETE FROM access_tokens WHERE id=$1 AND database_id=$2 AND NOT admin RETURNING id',
         [req.params.key, user.id],
       )
-      check(rows.length, 404, 'Clé introuvable.')
+      check(rows.length, 404, 'API key not found.')
       await audit(tx, user, 'key.revoke')
       return { revoked: true }
     }),
@@ -351,7 +351,7 @@ export function createApp(store: Storage, hosted?: Hosted) {
           [user.id, c, req.params.id],
         )
       ).rows
-      check(doc, 404, 'Document introuvable.')
+      check(doc, 404, 'Document not found.')
       res.set('ETag', '"' + doc.version + '"')
       return present(doc)
     }),
@@ -395,19 +395,19 @@ export function createApp(store: Storage, hosted?: Hosted) {
   )
   app.use('/:db', (req, res, next) => (/^db_[\w-]+$/.test(req.params.db) ? api(req, res, next) : next()))
   app.use(/^\/(db_|console\/|databases|new)/, (_req, res) =>
-    res.status(404).json({ error: 'Route inconnue.' }),
+    res.status(404).json({ error: 'Route not found.' }),
   )
   const errors: ErrorRequestHandler = (err, _req, res, _next) => {
     if (res.destroyed || res.headersSent) return res.destroy()
     if (err instanceof z.ZodError) return res.status(400).json({ error: err.issues[0].message })
     if (err instanceof Failure) return res.status(err.status).json({ error: err.message })
-    if (err.code === '23505') return res.status(409).json({ error: 'Ce nom existe déjà.' })
-    if (err.code === '23503') return res.status(400).json({ error: 'Collection inconnue.' })
-    if (err.status === 413) return res.status(413).json({ error: 'Corps de requête trop volumineux.' })
+    if (err.code === '23505') return res.status(409).json({ error: 'This name is already in use.' })
+    if (err.code === '23503') return res.status(400).json({ error: 'Unknown collection.' })
+    if (err.status === 413) return res.status(413).json({ error: 'Request body too large.' })
     if (err.status === 400 || err.code?.startsWith('22'))
-      return res.status(400).json({ error: 'JSON ou valeur invalide.' })
+      return res.status(400).json({ error: 'Invalid JSON or value.' })
     console.error('Request failed', err.name, err.code, err.requestId)
-    res.status(500).json({ error: 'Erreur interne.' })
+    res.status(500).json({ error: 'Internal server error.' })
   }
   app.use(errors)
   return app

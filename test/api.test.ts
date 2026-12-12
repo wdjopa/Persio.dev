@@ -132,7 +132,7 @@ test('Real MCP client provisions and operates on the REST database', async () =>
 })
 test('A write-only key cannot see a private field by patching a different one', async () => {
   const { id, secret } = await api('databases', 'POST')
-  const doc = await api(id + '/jobs', 'POST', { summary: 'privé', done: false }, secret)
+  const doc = await api(id + '/jobs', 'POST', { summary: 'private', done: false }, secret)
   const { secret: key } = await api(
     id + '/keys',
     'POST',
@@ -144,7 +144,7 @@ test('A write-only key cannot see a private field by patching a different one', 
   assert.deepEqual(ack, { id: doc.id, _version: 2 })
   await api(path, 'GET', undefined, key, 403)
   await api(id + '/export', 'GET', undefined, key, 403)
-  assert.equal((await api(path, 'GET', undefined, secret)).summary, 'privé')
+  assert.equal((await api(path, 'GET', undefined, secret)).summary, 'private')
 })
 test('Concurrent patches with the same version yield a single winner and one audit event', async () => {
   const { id, secret } = await api('new', 'POST')
@@ -173,6 +173,9 @@ test('Browser demo and empty database are separate and only visible to the ownin
   await api(db.id + '/describe', 'GET', undefined, undefined, 401)
   const info = await api(example.id + '/describe', 'GET', undefined, undefined, 200, { Cookie })
   assert.equal(info.collections.recipes.count, 24)
+  const demo = await api(example.id + '/export', 'GET', undefined, undefined, 200, { Cookie })
+  assert.ok(demo.recipes.some((r: any) => r.name === 'Caesar salad'))
+  assert.ok(demo.meal_plans.some((r: any) => r.day === 'Monday' && r.meal === 'Lunch'))
   assert.deepEqual(
     (await api(db.id + '/describe', 'GET', undefined, undefined, 200, { Cookie })).collections,
     {},
@@ -236,7 +239,7 @@ test('Documented example provisions via MCP and reads back with JavaScript', asy
     env: { ...process.env, PERSIO_URL: url },
     timeout: 10000,
   })
-  assert.ok(stdout.includes('Salade César'))
+  assert.ok(stdout.includes('Caesar salad'))
   assert.ok(stdout.includes(url + '/claim#'))
   assert.doesNotMatch(stdout, /\b[sp]k_[\w-]{43}/)
 })

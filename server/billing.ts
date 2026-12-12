@@ -31,7 +31,7 @@ export function configureBilling(env: NodeJS.ProcessEnv): Billing | undefined {
   } = env
   if (!key && !webhookSecret && !personal && !developer) return
   if (!key || !webhookSecret || !personal || !developer || personal === developer)
-    throw new Error('Configuration Stripe incomplète.')
+    throw new Error('Incomplete Stripe configuration.')
   return {
     stripe: new Stripe(key, { timeout: 10000, maxNetworkRetries: 1 }),
     portal: env.STRIPE_PORTAL_CONFIGURATION || undefined,
@@ -70,7 +70,7 @@ export function stripeWebhook(app: Express, store: Storage, billing: Billing) {
         billing.webhookSecret,
       )
     } catch {
-      return res.status(400).json({ error: 'Signature Stripe incorrecte.' })
+      return res.status(400).json({ error: 'Invalid Stripe signature.' })
     }
     if (billingEvents.some((type) => type === event.type)) {
       const object = event.data.object as { customer?: string }
@@ -98,23 +98,23 @@ export function billingRoutes(
 ) {
   app.get('/console/account', async (req, res) => {
     const who = await identity(req)
-    check(who, 401, 'Session requise.')
+    check(who, 401, 'A valid session is required.')
     res.json({ ...(await accountUsage(store, who)), billing: !!billing, plans, currency })
   })
   if (!billing) return
   const { stripe, prices } = billing
   app.post('/console/checkout', async (req, res) => {
     const who = await identity(req)
-    check(who, 401, 'Session requise.')
+    check(who, 401, 'A valid session is required.')
     const plan = req.body?.plan
-    check(plan === 'personal' || plan === 'developer', 400, 'Offre inconnue.')
+    check(plan === 'personal' || plan === 'developer', 400, 'Unknown plan.')
     const sku = plan as Paid
     const url = await store.transaction(async (tx) => {
       const [account] = (await tx.query('SELECT * FROM accounts WHERE id=$1 FOR UPDATE', [who])).rows
       check(
         !account.subscription_id || ['canceled', 'incomplete_expired'].includes(account.subscription_status),
         409,
-        'Utilisez le portail pour gérer votre abonnement.',
+        'Use the billing portal to manage your subscription.',
       )
       if (account.checkout_id) {
         const previous = await stripe.checkout.sessions.retrieve(account.checkout_id)
@@ -126,7 +126,7 @@ export function billingRoutes(
           previous.status !== 'complete' ||
             (previous.subscription && previous.subscription === account.subscription_id),
           409,
-          'Paiement en cours de synchronisation.',
+          'Payment synchronization is in progress.',
         )
       }
       const price = await stripe.prices.retrieve(prices[sku])
@@ -137,7 +137,7 @@ export function billingRoutes(
           price.recurring?.interval === 'month' &&
           price.recurring.interval_count === 1,
         503,
-        'Tarif Stripe incompatible avec l’offre affichée.',
+        'The Stripe price does not match the displayed plan.',
       )
       const customer =
         account.customer_id ??
@@ -150,6 +150,7 @@ export function billingRoutes(
       const checkout = await stripe.checkout.sessions.create(
         {
           mode: 'subscription',
+          locale: req.body?.language === 'fr' ? 'fr' : 'en',
           customer,
           client_reference_id: who,
           metadata: { plan: sku },
@@ -160,7 +161,7 @@ export function billingRoutes(
         },
         { idempotencyKey: ['checkout', who, sku, account.checkout_id ?? 'initial'].join('-') },
       )
-      check(checkout.url, 502, 'Session de paiement indisponible.')
+      check(checkout.url, 502, 'Checkout session unavailable.')
       await tx.query('UPDATE accounts SET customer_id=$2,checkout_id=$3 WHERE id=$1', [
         who,
         customer,
@@ -172,19 +173,20 @@ export function billingRoutes(
   })
   app.post('/console/portal', async (req, res) => {
     const who = await identity(req)
-    check(who, 401, 'Session requise.')
+    check(who, 401, 'A valid session is required.')
     const [account] = (await store.query('SELECT customer_id FROM accounts WHERE id=$1', [who])).rows
-    check(account?.customer_id, 409, 'Compte Stripe introuvable.')
+    check(account?.customer_id, 409, 'Stripe customer not found.')
     const { url } = await stripe.billingPortal.sessions.create({
       customer: account.customer_id,
       configuration: billing.portal,
+      locale: req.body?.language === 'fr' ? 'fr' : 'en',
       return_url: origin + '/app?billing=return',
     })
     res.json({ url })
   })
   app.post('/console/sync', async (req, res) => {
     const who = await identity(req)
-    check(who, 401, 'Session requise.')
+    check(who, 401, 'A valid session is required.')
     const [account] = (await store.query('SELECT customer_id FROM accounts WHERE id=$1', [who])).rows
     if (account?.customer_id) await store.transaction((tx) => reconcile(tx, billing, account.customer_id))
     res.json({ ok: true })

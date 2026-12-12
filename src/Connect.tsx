@@ -1,8 +1,9 @@
+import { t } from './i18n'
 import { useState } from 'react'
 import { ArrowRight, KeyRound, Trash2 } from 'lucide-react'
 import { Code, date, type Details, type Key } from './shared'
 
-const permissions = { read: 'Lecture', create: 'Ajout', update: 'Modification', delete: 'Suppression' }
+const permissions = { read: t('Read'), create: t('Create'), update: t('Update'), delete: t('Delete') }
 export function Keys({
   keys,
   create,
@@ -15,19 +16,19 @@ export function Keys({
   return (
     <>
       <div className="pageHead">
-        <h1>Clés API</h1>
+        <h1>{t('API keys')}</h1>
         <button className="btn primary" onClick={create}>
           <KeyRound />
-          Créer une clé
+          {t('New key')}
         </button>
       </div>
-      <p>Créez une clé par agent ou application. Chaque clé peut être révoquée individuellement.</p>
+      <p>{t('Create a separate key for each agent or app. You can revoke each key independently.')}</p>
       <section className="panel">
         {!keys.length && (
           <div className="empty">
             <KeyRound />
-            <h3>Aucune clé API</h3>
-            <p>Créez une première clé pour connecter un agent.</p>
+            <h3>{t('No API keys')}</h3>
+            <p>{t('Create your first key to connect an agent.')}</p>
           </div>
         )}
         {keys.map((key) => (
@@ -39,10 +40,10 @@ export function Keys({
               </p>
             </div>
             <div>
-              <strong>{key.scope || 'Toutes les collections'}</strong>
+              <strong>{key.scope || t('All collections')}</strong>
               <p>{key.permissions.map((p) => permissions[p as keyof typeof permissions]).join(', ')}</p>
             </div>
-            <button className="icon danger" aria-label={'Révoquer ' + key.name} onClick={() => revoke(key)}>
+            <button className="icon danger" aria-label={t('Revoke ') + key.name} onClick={() => revoke(key)}>
               <Trash2 />
             </button>
           </div>
@@ -66,13 +67,13 @@ export function NewKey({ db, submit, busy }: { db: Details; submit: (v: unknown)
       }}
     >
       <label>
-        Nom de l’agent ou de l’application
-        <input name="name" required maxLength={64} placeholder="Mon assistant" autoFocus />
+        {t('Agent or app name')}
+        <input name="name" required maxLength={64} placeholder={t('My assistant')} autoFocus />
       </label>
       <label>
-        Accès
+        {t('Scope')}
         <select name="scope">
-          <option value="">Toutes les collections</option>
+          <option value="">{t('All collections')}</option>
           {Object.keys(db.collections).map((k) => (
             <option key={k}>{k}</option>
           ))}
@@ -88,7 +89,7 @@ export function NewKey({ db, submit, busy }: { db: Details; submit: (v: unknown)
         ))}
       </fieldset>
       <button disabled={busy} className="btn primary">
-        Créer la clé
+        {t('Create key')}
       </button>
     </form>
   )
@@ -110,7 +111,7 @@ export function Connect({
   const collection = Object.keys(db.collections)[0] || 'recipes'
   const examples: Record<string, string> = {
     MCP: JSON.stringify(
-      { mcpServers: { persio: { url: host + '/mcp', headers: { Authorization: 'Bearer <VOTRE_CLÉ>' } } } },
+      { mcpServers: { persio: { url: host + '/mcp', headers: { Authorization: 'Bearer <YOUR_API_KEY>' } } } },
       null,
       2,
     ),
@@ -128,47 +129,43 @@ export function Connect({
       </div>
       {tab === 'MCP' ? (
         <p>
-          Configurez votre client MCP en HTTP, puis demandez à votre agent de décrire la base{' '}
-          <code>{db.id}</code> avec <code>describe_database</code>.
+          {t('Connect your MCP client over HTTP, then ask your agent to inspect database')}{' '}
+          <code>{db.id}</code> {t('using')} <code>describe_database</code>.
         </p>
       ) : tab === 'REST' ? (
         <p>
-          Définissez la variable <code>PERSIO_TOKEN</code> avec une clé de lecture avant de lancer ces
-          commandes.
+          {t('Set')} <code>PERSIO_TOKEN</code> {t('to a key with read access before running these commands.')}
         </p>
       ) : (
-        <p>
-          Utilisez un jeton limité. Chargez ce module depuis une origine autorisée ou depuis le même serveur.
-        </p>
+        <p>{t('Use a scoped token. Load this module from an allowed origin or from the same server.')}</p>
       )}
       <Code text={examples[tab]} />
       <button className="btn" onClick={create}>
         <KeyRound />
-        Créer une clé API
+        {t('Create API key')}
         <ArrowRight />
       </button>
       {docs && (
         <>
-          <h3>Créer une base depuis un agent</h3>
+          <h3>{t('Create a database from an agent')}</h3>
           <Code text={'curl -X POST ' + host + '/databases'} />
           <p>
-            La réponse fournit un identifiant, une URL, une clé administrateur et un lien de récupération à
-            usage unique. Ouvrir puis confirmer ce lien rattache la base à votre espace et révoque la clé
-            administrateur. Vous choisissez les autres accès à conserver.
+            {t(
+              'The response includes an ID, a URL, an admin key and a one-time claim link. Open the link to choose which keys to keep. Confirming transfers the database to your workspace and revokes the admin key.',
+            )}
           </p>
-          <h3>Manipuler les documents</h3>
+          <h3>{t('Work with documents')}</h3>
           <Code
             text={`POST   /${db.id}/recipes\nGET    /${db.id}/recipes?category=salad\nGET    /${db.id}/recipes/:id\nPATCH  /${db.id}/recipes/:id\nDELETE /${db.id}/recipes/:id`}
           />
           <p>
-            Envoyez un objet JSON avec <code>Content-Type: application/json</code>. La première insertion crée
-            automatiquement la collection. Pour éviter les conflits, envoyez la valeur de{' '}
-            <code>_version</code> dans <code>If-Match</code>.
+            {t('Send a JSON object with')} <code>Content-Type: application/json</code>
+            {t('. The first insert creates the collection. To avoid conflicts, send the current')}{' '}
+            <code>_version</code> {t('in')} <code>If-Match</code>.
           </p>
           {!hosted && (
             <p>
-              La console est liée à ce navigateur par un cookie. Exportez vos données avant d’effacer les
-              cookies.
+              {t('A cookie links this console to your browser. Export your data before clearing cookies.')}
             </p>
           )}
         </>

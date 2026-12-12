@@ -20,6 +20,7 @@ let message = '',
   sessionCount = 0,
   syncCount = 0
 let cookie = ''
+let emailLanguage = ''
 before(async () => {
   store = await connect()
   // Keep the Stripe SDK's real signing/verification logic. Stub only outbound requests.
@@ -42,13 +43,17 @@ before(async () => {
     create: async (options: any) => {
       sessionCount++
       assert.equal(options.mode, 'subscription')
+      assert.equal(options.locale, 'en')
       assert.equal(options.line_items[0].price, 'price_personal')
       return open
     },
     retrieve: async () => open,
   })
   Object.assign(stripe.billingPortal.sessions, {
-    create: async (params: any) => ({ url: 'https://portal.stripe.test/' + params.customer }),
+    create: async (params: any) => {
+      assert.equal(params.locale, 'en')
+      return { url: 'https://portal.stripe.test/' + params.customer }
+    },
   })
   Object.assign(stripe.subscriptions, {
     list: async () => {
@@ -59,7 +64,8 @@ before(async () => {
   server = createApp(store, {
     origin,
     signingKey: random(),
-    send: async (_email, code) => {
+    send: async (_email, code, language) => {
+      emailLanguage = language
       message = code
     },
     billing: { stripe, webhookSecret, prices: { personal: 'price_personal', developer: 'price_developer' } },
@@ -97,6 +103,8 @@ test('Public discovery is server-rendered, crawlable, lightweight and host-speci
     const html = await page.text()
     assert.ok(html.includes('href="' + origin + path + '"'))
     assert.equal(html.match(/<h1>/g)?.length, 1)
+    assert.ok(html.includes(path === '/fr' ? '<html lang="fr">' : '<html lang="en">'))
+    if (path === '/fr') assert.ok(html.includes('href="/app?lang=fr"'))
     assert.ok(html.includes('application/ld+json'))
     assert.ok(!html.includes('127.0.0.1'))
     assert.ok(!html.includes('type="module"'))
@@ -117,6 +125,7 @@ test('Email codes, handoff, plan limits and signed Stripe subscription transitio
   const token = new URL(db.claim_url).hash.slice(1)
   await request('/console/claim', { token }, 401)
   await request('/auth/code', { email })
+  assert.equal(emailLanguage, 'en')
   await request('/auth/verify', { email, code: '00000000' }, 401)
   await request('/auth/verify', { email, code: message })
   await request('/auth/verify', { email, code: message }, 401)
@@ -158,4 +167,11 @@ test('Email codes, handoff, plan limits and signed Stripe subscription transitio
   assert.equal((await request('/console/session', {})).length, 6)
   await request('/console/logout', {})
   await request('/console/session', {}, 401)
+})
+
+test('API errors stay in English regardless of browser settings and French email is opt-in', async () => {
+  const error = await request('/console/account', undefined, 401, { 'Accept-Language': 'fr-FR' })
+  assert.equal(error.error, 'A valid session is required.')
+  await request('/auth/code', { email: 'secondary@example.test', language: 'fr' })
+  assert.equal(emailLanguage, 'fr')
 })

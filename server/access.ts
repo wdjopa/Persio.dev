@@ -15,7 +15,7 @@ export type Hosted =
   | {
       origin: string
       signingKey: string
-      send: (email: string, code: string) => Promise<void>
+      send: (email: string, code: string, language: 'en' | 'fr') => Promise<void>
       billing?: Billing
       proxy?: boolean
     }
@@ -25,23 +25,24 @@ export function hostedConfig(env: NodeJS.ProcessEnv = process.env): Hosted {
   const { PUBLIC_URL, SESSION_SECRET, SMTP_URL, EMAIL_FROM } = env
   if (!PUBLIC_URL && !SESSION_SECRET && !SMTP_URL && !env.STRIPE_SECRET_KEY) return undefined
   if (!PUBLIC_URL || new URL(PUBLIC_URL).origin !== PUBLIC_URL || !PUBLIC_URL.startsWith('https://'))
-    throw new Error('PUBLIC_URL doit être une origine HTTPS sans barre finale.')
+    throw new Error('PUBLIC_URL must be an HTTPS origin without a trailing slash.')
   if (!SESSION_SECRET || SESSION_SECRET.length < 32 || !SMTP_URL || !EMAIL_FROM)
-    throw new Error(
-      'Le mode hébergé requiert SESSION_SECRET (32 caractères minimum), SMTP_URL et EMAIL_FROM.',
-    )
+    throw new Error('Hosted mode requires SESSION_SECRET (at least 32 characters), SMTP_URL and EMAIL_FROM.')
   const smtp = nodemailer.createTransport(SMTP_URL)
   return {
     origin: PUBLIC_URL,
     signingKey: SESSION_SECRET,
     proxy: env.TRUST_PROXY === '1',
     billing: configureBilling(env),
-    async send(email, code) {
+    async send(email, code, language = 'en') {
       await smtp.sendMail({
         from: EMAIL_FROM,
         to: email,
-        subject: 'Persio.dev · Code de connexion',
-        text: `Votre code Persio.dev est ${code}. Il expire dans 10 minutes et ne fonctionne qu’une fois. Ne le partagez pas. Si vous n’avez pas demandé ce code, ignorez cet e-mail.`,
+        subject: language === 'fr' ? 'Persio.dev · Code de connexion' : 'Persio.dev · Sign-in code',
+        text:
+          language === 'fr'
+            ? `Votre code Persio.dev est ${code}. Il expire dans 10 minutes et ne fonctionne qu’une fois. Ne le partagez pas. Si vous n’avez pas demandé ce code, ignorez cet e-mail.`
+            : `Your Persio.dev sign-in code is ${code}. It expires in 10 minutes and can be used once. Keep it private. If you did not request this code, you can ignore this email.`,
       })
     },
   }
@@ -71,7 +72,7 @@ export async function browserOwner(store: Storage, req: Request, hosted: Hosted)
 export async function openSession(store: Storage, req: Request, res: Response, hosted: Hosted) {
   const existing = await browserOwner(store, req, hosted)
   if (existing) return existing
-  check(!hosted, 401, 'Connexion requise.')
+  check(!hosted, 401, 'Sign in to continue.')
   // The original console used a different cookie name. Keep the original database owner.
   const previous = readCookie(req, legacyCookie)
   const value = previous || random()
@@ -87,7 +88,7 @@ export const limiter = (limit: number, minutes: number) =>
     windowMs: minutes * 60000,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
-    message: { error: 'Trop de requêtes. Réessayez plus tard.' },
+    message: { error: 'Too many requests. Try again later.' },
   })
 export function accountRoutes(app: Express, store: Storage, hosted: NonNullable<Hosted>) {
   const emailField = z.string().trim().toLowerCase().max(254).email()
@@ -101,12 +102,12 @@ export function accountRoutes(app: Express, store: Storage, hosted: NonNullable<
       WHERE login_codes.issued_at < now()-interval '45 seconds' RETURNING email`,
       [email, digest],
     )
-    check(rows.length, 429, 'Patientez 45 secondes avant de demander un autre code.')
+    check(rows.length, 429, 'Wait 45 seconds before requesting another code.')
     try {
-      await hosted.send(email, code)
+      await hosted.send(email, code, req.body?.language === 'fr' ? 'fr' : 'en')
     } catch {
       await store.query('DELETE FROM login_codes WHERE email=$1 AND digest=$2', [email, digest])
-      return res.status(503).json({ error: 'Envoi impossible. Veuillez réessayer.' })
+      return res.status(503).json({ error: 'Unable to send the code. Please try again.' })
     }
     res.json({ sent: true })
   })
@@ -144,7 +145,7 @@ export function accountRoutes(app: Express, store: Storage, hosted: NonNullable<
       )
       return true
     })
-    check(valid, 401, 'Code incorrect ou expiré.')
+    check(valid, 401, 'Incorrect or expired code.')
     res.cookie(cookie, value, { httpOnly: true, secure: true, sameSite: 'lax', maxAge: 30 * 86400000 })
     res.json({ ok: true })
   })

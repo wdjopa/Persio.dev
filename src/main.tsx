@@ -1,3 +1,5 @@
+import { LanguageSwitch } from './LanguageSwitch'
+import { home, t, localizeError, displayActor } from './i18n'
 import { useState, useEffect, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -61,23 +63,23 @@ async function session(skipDemo = false) {
     body: JSON.stringify({ skipDemo }),
   })
   const data = await response.json()
-  if (!response.ok) throw Object.assign(new Error(data.error), { status: response.status })
+  if (!response.ok) throw Object.assign(new Error(localizeError(data.error)), { status: response.status })
   return Object.assign(data as Base[], { hosted: response.headers.get('X-Persio-Mode') === 'hosted' })
 }
 const titles = {
-  account: 'Compte et abonnement',
-  database: 'Nouvelle base de données',
-  collection: 'Nouvelle collection',
-  connect: 'Connecter votre base',
-  key: 'Nouvelle clé API',
+  account: t('Account & billing'),
+  database: t('New database'),
+  collection: t('New collection'),
+  connect: t('Connect your database'),
+  key: t('New API key'),
   docs: 'Documentation',
-  search: 'Recherche rapide',
-  claim: 'Récupérer la base',
+  search: t('Quick search'),
+  claim: t('Claim database'),
   editor: 'Document',
-  history: 'Historique des versions',
-  revoke: 'Révoquer la clé',
-  delete: 'Supprimer le document',
-  secret: 'Clé API créée',
+  history: t('Version history'),
+  revoke: t('Revoke key'),
+  delete: t('Delete document'),
+  secret: t('API key created'),
 }
 
 function App() {
@@ -129,7 +131,7 @@ function App() {
               await refreshAccount(true)
             } catch {
               await refreshAccount()
-              setError('Synchronisation en attente. Rouvrez ce panneau dans quelques instants.')
+              setError(t('Sync is pending. Reopen this panel in a moment.'))
             }
           } else await refreshAccount()
           if (billing && !claim) {
@@ -171,7 +173,11 @@ function App() {
       .then(([details, activity, access]) => {
         if (stale) return
         setDb(details)
-        setLogs(activity)
+        setLogs(
+          details.demo
+            ? activity.map((event) => ({ ...event, actor: displayActor(event, details.created_at) }))
+            : activity,
+        )
         setKeys(access)
         setFailure('')
         document.title = details.name + ' · Persio.dev'
@@ -256,7 +262,7 @@ function App() {
         switchBase(base)
         if (claim) window.history.replaceState(null, '', '/app')
       },
-      transfer ? 'Base récupérée' : 'Base créée',
+      transfer ? t('Database claimed') : t('Database created'),
     )
   }
   const names = db ? Object.keys(db.collections) : []
@@ -276,16 +282,16 @@ function App() {
       return run(async () => {
         await api(id + '/collections', 'POST', body)
         go('explorer', String(body.name))
-      }, 'Collection créée')
+      }, t('Collection created'))
     void run(async () => {
       await api(id + '/settings', 'PATCH', body)
       setBases(await session())
-    }, 'Paramètres enregistrés')
+    }, t('Settings saved'))
   }
   const modalContent = modal && (
     <Modal
       key={modal}
-      title={modal === 'editor' ? (doc ? 'Modifier le document' : 'Ajouter un document') : titles[modal]}
+      title={modal === 'editor' ? (doc ? t('Edit document') : t('Add document')) : titles[modal]}
       close={close}
       wide={['editor', 'history', 'docs', 'connect'].includes(modal)}
     >
@@ -301,35 +307,32 @@ function App() {
       {(modal === 'database' || modal === 'collection') && (
         <form className="stack" onSubmit={submit}>
           <label>
-            Nom de la {modal === 'database' ? 'base' : 'collection'}
+            {modal === 'database' ? t('Database name') : t('Collection name')}
             <input
               name="name"
               required
               maxLength={modal === 'database' ? 64 : 63}
               autoFocus
-              placeholder={modal === 'database' ? 'Mon projet' : 'recipes'}
+              placeholder={modal === 'database' ? t('My project') : 'recipes'}
             />
           </label>
           {modal === 'database' ? (
             <>
               <label>
-                Description (facultative)
+                {t('Description (optional)')}
                 <textarea name="description" maxLength={512} />
               </label>
               <p>
                 {account
-                  ? 'Compte propriétaire · ' + account.email
-                  : 'L’accès à la console est lié aux cookies de ce navigateur.'}
+                  ? t('Owner · ') + account.email
+                  : t('Console access depends on this browser’s cookies.')}
               </p>
             </>
           ) : (
-            <p>
-              Commencez par une lettre. Utilisez des lettres sans accent, des chiffres, des tirets ou des
-              underscores.
-            </p>
+            <p>{t('Start with a letter. Use English letters, numbers, hyphens or underscores.')}</p>
           )}
           <button className="btn primary" disabled={busy}>
-            Créer la {modal === 'database' ? 'base' : 'collection'}
+            {modal === 'database' ? t('Create database') : t('Create collection')}
           </button>
         </form>
       )}
@@ -340,7 +343,7 @@ function App() {
               <input
                 type="search"
                 autoFocus
-                placeholder="Base, collection ou page…"
+                placeholder={t('Database, collection or page…')}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -367,7 +370,7 @@ function App() {
                       {title}
                     </button>
                   ))}
-                <p className="nothing">Aucun résultat</p>
+                <p className="nothing">{t('No results')}</p>
               </div>
             </div>
           )}
@@ -389,16 +392,20 @@ function App() {
           )}
           {modal === 'secret' && (
             <div className="stack">
-              <p>Copiez cette clé maintenant. Elle ne sera plus affichée à la fermeture de cette fenêtre.</p>
+              <p>{t('Copy this key now. You won’t be able to see it again after you close this window.')}</p>
               <Code text={secret} />
               <button className="btn primary" onClick={() => go('keys')}>
-                Terminer
+                {t('Done')}
               </button>
             </div>
           )}
           {modal === 'revoke' && (
             <div className="stack">
-              <p>La clé « {keyToRevoke?.name} » perdra immédiatement tout accès à cette base.</p>
+              <p>
+                {t('The key “')}
+                {keyToRevoke?.name}
+                {t('” will immediately lose access to this database.')}
+              </p>
               <button
                 className="btn destructive"
                 disabled={busy}
@@ -406,10 +413,10 @@ function App() {
                   run(async () => {
                     await api(id + '/keys/' + keyToRevoke!.id, 'DELETE')
                     show(null)
-                  }, 'Clé révoquée')
+                  }, t('Key revoked'))
                 }
               >
-                Révoquer
+                {t('Revoke')}
               </button>
             </div>
           )}
@@ -423,15 +430,15 @@ function App() {
                 run(async () => {
                   await api(path, doc ? 'PUT' : 'POST', body, doc?._version)
                   show(null)
-                }, 'Document enregistré')
+                }, t('Document saved'))
               }
             />
           )}
           {modal === 'delete' && (
             <div className="stack">
               <p>
-                Le document {doc?.id} disparaîtra de cette collection. Vous pourrez le restaurer depuis
-                l’activité.
+                {t('Document')} {doc?.id}{' '}
+                {t('will be removed from this collection. You can restore it from Activity.')}
               </p>
               <button
                 className="btn destructive"
@@ -440,21 +447,22 @@ function App() {
                   run(async () => {
                     await api(path, 'DELETE', undefined, doc?._version)
                     show(null)
-                  }, 'Document supprimé')
+                  }, t('Document deleted'))
                 }
               >
-                Confirmer la suppression
+                {t('Confirm deletion')}
               </button>
             </div>
           )}
           {modal === 'history' && (
             <History
+              demoCreatedAt={db.demo ? db.created_at : undefined}
               path={path}
               restore={(version, current) =>
                 run(async () => {
                   await api(path + '/restore', 'POST', { version }, current)
                   show(null)
-                }, 'Version restaurée')
+                }, t('Version restored'))
               }
             />
           )}
@@ -462,7 +470,7 @@ function App() {
       )}
       {modal === 'claim' && error && account && (
         <button className="link" onClick={() => show('account')}>
-          Voir les offres
+          {t('View plans')}
         </button>
       )}
       {error && (
@@ -477,22 +485,25 @@ function App() {
     return (
       <main className="accountPage">
         <div className="panel stack authCard">
-          <a className="brand" href="/">
-            <img src="/mark.svg" alt="" />
-            Persio.dev
-          </a>
-          <h1>Votre espace est prêt</h1>
-          <p>Créez une base ou ouvrez le lien privé fourni par votre agent pour retrouver ses données.</p>
+          <div className="row spread">
+            <a className="brand" href={home}>
+              <img src="/mark.svg" alt="" />
+              Persio.dev
+            </a>
+            <LanguageSwitch />
+          </div>
+          <h1>{t('Your workspace is ready')}</h1>
+          <p>{t('Create a database or open the private claim link from your agent to access its data.')}</p>
           <button className="btn primary" onClick={() => show('database')}>
             <Plus />
-            Nouvelle base
+            {t('New database')}
           </button>
           <a className="btn" href="/docs">
-            Guide pour les agents
+            {t('Agent quickstart')}
           </a>
           {account && (
             <button className="link" onClick={() => show('account')}>
-              Compte et abonnement
+              {t('Account & billing')}
             </button>
           )}
           {modalContent}
@@ -506,10 +517,10 @@ function App() {
         {failure ||
           (!id && ready ? (
             <button className="btn primary" onClick={() => show('database')}>
-              Créer une base
+              {t('Create a database')}
             </button>
           ) : (
-            'Ouverture de la base…'
+            t('Opening database…')
           ))}
         {modalContent}
       </div>
@@ -517,14 +528,14 @@ function App() {
 
   return (
     <div className={'shell ' + (collapsed ? 'collapsed ' : '') + (mobile ? 'mobileOpen' : '')}>
-      {mobile && <button className="shade" aria-label="Fermer le menu" onClick={() => setMobile(false)} />}
+      {mobile && <button className="shade" aria-label={t('Close menu')} onClick={() => setMobile(false)} />}
       <aside>
         <div className="brand">
-          <a className="row" href="/">
+          <a className="row" href={home}>
             <img src="/mark.svg" alt="" />
             Persio.dev
           </a>
-          <button className="icon right mobile" onClick={() => setMobile(false)} aria-label="Fermer">
+          <button className="icon right mobile" onClick={() => setMobile(false)} aria-label={t('Close')}>
             <X />
           </button>
         </div>
@@ -538,7 +549,7 @@ function App() {
           </button>
           {menu && (
             <>
-              <button className="dismiss" aria-label="Fermer la liste" onClick={() => setMenu(false)} />
+              <button className="dismiss" aria-label={t('Close list')} onClick={() => setMenu(false)} />
               <div className="dropdown results">
                 {bases.map((base) => (
                   <button key={base.id} onClick={() => switchBase(base)}>
@@ -549,7 +560,7 @@ function App() {
                 ))}
                 <button onClick={() => show('database')}>
                   <Plus />
-                  Nouvelle base
+                  {t('New database')}
                 </button>
               </div>
             </>
@@ -565,7 +576,7 @@ function App() {
         </nav>
         <div className="sideHead row spread">
           Collections
-          <button className="icon" aria-label="Créer une collection" onClick={() => show('collection')}>
+          <button className="icon" aria-label={t('Add a collection')} onClick={() => show('collection')}>
             <Plus />
           </button>
         </div>
@@ -584,14 +595,14 @@ function App() {
           {!names.length && (
             <button onClick={() => show('collection')}>
               <Plus />
-              Nouvelle collection
+              {t('New collection')}
             </button>
           )}
         </div>
         <div className="sideBottom">
           <button className="btn" onClick={() => show('database')}>
             <Plus />
-            Nouvelle base
+            {t('New database')}
           </button>
           {account ? (
             <button className="row local accountButton" onClick={() => show('account')}>
@@ -599,7 +610,8 @@ function App() {
                 <Monitor />
               </span>
               <span>
-                Compte et abonnement<small>{account.plans[account.plan].name}</small>
+                {t('Account & billing')}
+                <small>{account.plans[account.plan].name}</small>
               </span>
             </button>
           ) : (
@@ -608,10 +620,10 @@ function App() {
                 <Monitor />
               </span>
               <div>
-                <strong>Espace local</strong>
-                <small>Ce navigateur</small>
+                <strong>{t('Local workspace')}</strong>
+                <small>{t('This browser')}</small>
               </div>
-              <button className="icon right" aria-label="Aide" onClick={() => show('docs')}>
+              <button className="icon right" aria-label={t('Help')} onClick={() => show('docs')}>
                 <CircleHelp />
               </button>
             </div>
@@ -623,7 +635,7 @@ function App() {
           <button
             className="icon desktop"
             onClick={() => setCollapsed(!collapsed)}
-            aria-label="Afficher ou masquer la navigation"
+            aria-label={t('Toggle navigation')}
           >
             <PanelLeft />
           </button>
@@ -637,9 +649,10 @@ function App() {
             {sections[page][0]}
           </div>
           <div className="row headerTools">
-            <button className="quick" onClick={() => show('search')} aria-label="Rechercher">
+            <LanguageSwitch />
+            <button className="quick" onClick={() => show('search')} aria-label={t('Search')}>
               <Search />
-              <span>Rechercher</span>
+              <span>{t('Search')}</span>
               <kbd>⌘ K</kbd>
             </button>
             <button className="link" onClick={() => show('docs')} aria-label="Documentation">
@@ -648,7 +661,7 @@ function App() {
               <ArrowUpRight />
             </button>
             <span className="divider" />
-            <button className="icon" aria-label="Changer le thème" onClick={() => setDark(!dark)}>
+            <button className="icon" aria-label={t('Toggle theme')} onClick={() => setDark(!dark)}>
               {dark ? <Sun /> : <Moon />}
             </button>
           </div>
@@ -686,13 +699,13 @@ function App() {
           {page === 'activity' && (
             <>
               <div className="pageHead">
-                <h1>Activité</h1>
+                <h1>{t('Activity')}</h1>
                 <div className="row">
                   <button
                     className="icon"
                     disabled={!logPage}
                     onClick={() => setLogPage(logPage - 1)}
-                    aria-label="Page précédente"
+                    aria-label={t('Previous page')}
                   >
                     <ChevronLeft />
                   </button>
@@ -701,7 +714,7 @@ function App() {
                     className="icon"
                     disabled={logs.length < 21}
                     onClick={() => setLogPage(logPage + 1)}
-                    aria-label="Page suivante"
+                    aria-label={t('Next page')}
                   >
                     <ChevronRight />
                   </button>
@@ -715,7 +728,7 @@ function App() {
           {page === 'settings' && (
             <>
               <div className="pageHead">
-                <h1>Paramètres</h1>
+                <h1>{t('Settings')}</h1>
               </div>
               <form onSubmit={submit} className="panel settings stack">
                 <div className="row">
@@ -724,7 +737,7 @@ function App() {
                   <CopyButton text={id} />
                 </div>
                 <label>
-                  Nom de la base
+                  {t('Database name')}
                   <input name="name" required maxLength={64} defaultValue={db.name} />
                 </label>
                 <label>
@@ -732,23 +745,27 @@ function App() {
                   <textarea name="description" maxLength={512} defaultValue={db.description} />
                 </label>
                 <div className="row spread">
-                  <small>Créée le {date(db.created_at)}</small>
+                  <small>
+                    {t('Created on')} {date(db.created_at)}
+                  </small>
                   <button className="btn primary" disabled={busy}>
-                    Enregistrer
+                    {t('Save')}
                   </button>
                 </div>
                 {error && <p className="error">{error}</p>}
                 <hr />
-                <h3>Accès et sauvegarde</h3>
+                <h3>{t('Access and backups')}</h3>
                 <p>
                   {account
-                    ? 'Cette base est rattachée à ' + account.email + '.'
-                    : 'Cette base est liée à ce navigateur par un cookie. Effacer les cookies supprime l’accès à la console.'}{' '}
-                  Exportez vos documents pour en conserver une copie.
+                    ? t('This database belongs to ') + account.email + '.'
+                    : t(
+                        'A cookie links this database to your browser. Clearing cookies removes your access to the console.',
+                      )}{' '}
+                  {t('Export your documents to keep a backup.')}
                 </p>
                 <a className="btn" href={'/' + id + '/export'} download>
                   <Download />
-                  Exporter en JSON
+                  {t('Export JSON')}
                 </a>
               </form>
             </>

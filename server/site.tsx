@@ -319,7 +319,7 @@ function Site({ path, origin, hosted }: { path: Path; origin: string; hosted: Ho
             <a className="git" href={repo}>
               GitHub ↗
             </a>
-            <a className="cta" href="/app">
+            <a className="cta" href={fr ? '/app?lang=fr' : '/app'}>
               Console <span>↗</span>
             </a>
           </nav>

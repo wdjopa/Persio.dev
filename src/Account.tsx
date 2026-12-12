@@ -1,3 +1,5 @@
+import { LanguageSwitch } from './LanguageSwitch'
+import { home, t, monthlyPrice, documentCount, language } from './i18n'
 import { useState, useEffect, type FormEvent } from 'react'
 import { ArrowRight, Database, LogOut } from 'lucide-react'
 import { api, size, type Key } from './shared'
@@ -30,7 +32,7 @@ export function SignIn({ claim }: { claim: boolean }) {
         await api('auth/verify', 'POST', { email, code: String(data.get('code')).trim() })
         window.location.reload()
       } else {
-        await api('auth/code', 'POST', { email })
+        await api('auth/code', 'POST', { email, language })
         setSent(true)
       }
     } catch (e) {
@@ -42,18 +44,24 @@ export function SignIn({ claim }: { claim: boolean }) {
   return (
     <main className="accountPage">
       <form className="panel stack authCard" onSubmit={submit}>
-        <a className="brand" href="/">
-          <img src="/mark.svg" alt="" />
-          Persio.dev
-        </a>
-        <h1>{sent ? 'Vérifiez votre e-mail' : claim ? 'Retrouvez votre base' : 'Accédez à votre espace'}</h1>
+        <div className="row spread">
+          <a className="brand" href={home}>
+            <img src="/mark.svg" alt="" />
+            Persio.dev
+          </a>
+          <LanguageSwitch />
+        </div>
+        <h1>
+          {sent ? t('Check your email') : claim ? t('Claim your database') : t('Sign in to your workspace')}
+        </h1>
         {sent ? (
           <>
             <p>
-              Un code a été envoyé à <strong>{email}</strong>. Il reste valable 10 minutes.
+              {t('We sent a code to')} <strong>{email}</strong>
+              {t('. It expires in 10 minutes.')}
             </p>
             <label>
-              Code à 8 chiffres
+              {t('8-digit code')}
               <input
                 name="code"
                 autoComplete="one-time-code"
@@ -68,15 +76,15 @@ export function SignIn({ claim }: { claim: boolean }) {
           <>
             <p>
               {claim
-                ? 'Connectez-vous pour vérifier les accès avant de rattacher les données de votre agent.'
-                : 'Un code par e-mail suffit pour créer votre compte ou vous reconnecter.'}
+                ? t('Sign in to review access before claiming your agent’s database.')
+                : t('Use a one-time email code to sign in or create an account.')}
             </p>
             <label>
-              Adresse e-mail
+              {t('Email address')}
               <input
                 type="email"
                 autoComplete="email"
-                placeholder="vous@exemple.com"
+                placeholder={t('you@example.com')}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -91,7 +99,7 @@ export function SignIn({ claim }: { claim: boolean }) {
           </p>
         )}
         <button className="btn primary" disabled={busy}>
-          {busy ? 'Un instant…' : sent ? 'Se connecter' : 'Recevoir mon code'}
+          {busy ? t('Please wait…') : sent ? t('Sign in') : t('Send me a code')}
           <ArrowRight />
         </button>
         {sent && (
@@ -103,7 +111,7 @@ export function SignIn({ claim }: { claim: boolean }) {
               setError('')
             }}
           >
-            Modifier l’adresse ou renvoyer le code
+            {t('Change email or resend code')}
           </button>
         )}
       </form>
@@ -128,7 +136,7 @@ export function Claim({
       .then(setInfo)
       .catch((e) => setError(e.message))
   }, [token])
-  if (!info) return <p>{error || 'Vérification du lien…'}</p>
+  if (!info) return <p>{error || t('Checking your claim link…')}</p>
   return (
     <form
       className="stack"
@@ -142,26 +150,23 @@ export function Claim({
         <div>
           <h3>{info.name}</h3>
           <p>
-            {info.id} · {info.documents} document(s)
+            {info.id} · {documentCount(info.documents)}
           </p>
         </div>
       </div>
       <p>
-        Cette base sera rattachée à <strong>{email || 'ce navigateur'}</strong>. Les données, l’historique et
-        l’URL restent identiques. La clé administrateur de l’agent sera révoquée.
+        {t('This database will be linked to')} <strong>{email || t('this browser')}</strong>
+        {t('. Your data, history and URL will stay the same. The agent’s admin key will be revoked.')}
       </p>
       {!!info.keys.length && (
         <div className="stack">
-          <h3>Quels accès souhaitez-vous conserver ?</h3>
-          <p>
-            Seules les clés cochées resteront actives. Conservez celle de votre agent pour lui permettre de
-            continuer à travailler.
-          </p>
+          <h3>{t('Which keys should stay active?')}</h3>
+          <p>{t('Only selected keys will stay active. Select your agent’s key to keep it connected.')}</p>
           {info.keys.map((k) => (
             <label className="row" key={k.id}>
               <input type="checkbox" name="keep" value={k.id} />
               <span>
-                {k.name} · {k.scope || 'toutes les collections'}
+                {k.name} · {k.scope || t('all collections')}
                 <br />
                 <small>{k.permissions.join(', ')}</small>
               </span>
@@ -170,7 +175,7 @@ export function Claim({
         </div>
       )}
       <button className="btn primary" disabled={busy}>
-        Rattacher la base
+        {t('Claim database')}
       </button>
     </form>
   )
@@ -185,10 +190,10 @@ export function AccountPanel({ account }: { account: Account }) {
     setBusy(true)
     setError('')
     try {
-      const data = await api<{ url: string }>('console/' + path, 'POST', { plan: selected })
+      const data = await api<{ url: string }>('console/' + path, 'POST', { plan: selected, language })
       if (path !== 'logout' && location.pathname === '/claim' && location.hash)
         sessionStorage.persioHandoff = String(Date.now() + 3600000) + '.' + location.hash.slice(1)
-      location.assign(path === 'logout' ? '/' : data.url)
+      location.assign(path === 'logout' ? home : data.url)
     } catch (e) {
       setError((e as Error).message)
       setBusy(false)
@@ -200,8 +205,8 @@ export function AccountPanel({ account }: { account: Account }) {
         <strong>{account.email}</strong>
         <button
           className="icon"
-          aria-label="Se déconnecter"
-          title="Se déconnecter"
+          aria-label={t('Sign out')}
+          title={t('Sign out')}
           disabled={busy}
           onClick={() => redirect('logout')}
         >
@@ -211,15 +216,18 @@ export function AccountPanel({ account }: { account: Account }) {
       <div>
         <h3>Persio.dev {plan.name}</h3>
         <p>
-          {account.databases} / {plan.databases} bases · {size(account.bytes).join(' ')} sur {plan.storage} Mo
+          {account.databases} / {plan.databases} {t('databases ·')} {size(account.bytes).join(' ')} {t('of')}{' '}
+          {plan.storage} {t('MiB')}
         </p>
         <p>
-          {account.operations.toLocaleString('fr')} / {plan.operations.toLocaleString('fr')} appels API ce
-          mois
+          {account.operations.toLocaleString(language)} / {plan.operations.toLocaleString(language)}{' '}
+          {t('API calls this month')}
         </p>
-        {account.cancel_at_period_end && <p>Résiliation prévue à la fin de la période.</p>}
+        {account.cancel_at_period_end && (
+          <p>{t('Your subscription will end at the end of the billing period.')}</p>
+        )}
         {status === 'past_due' && (
-          <p className="error">Paiement en attente. Mettez votre moyen de paiement à jour.</p>
+          <p className="error">{t('Payment is overdue. Update your payment method.')}</p>
         )}
       </div>
       {account.billing &&
@@ -231,24 +239,24 @@ export function AccountPanel({ account }: { account: Account }) {
               <div>
                 <strong>{p.name}</strong>
                 <p>
-                  {p.databases} bases · {p.storage / 1024} Go · {p.operations.toLocaleString('fr')} appels par
-                  mois
+                  {p.databases} {t('databases ·')} {p.storage / 1024} {t('GiB ·')}{' '}
+                  {p.operations.toLocaleString(language)} {t('calls per month')}
                 </p>
               </div>
               <button className="btn primary" disabled={busy} onClick={() => redirect('checkout', k)}>
-                {p.price} $ US / mois <ArrowRight />
+                {monthlyPrice(p.price)} <ArrowRight />
               </button>
             </div>
           ))}
       {account.billing && account.customer && (
         <button className="btn" disabled={busy} onClick={() => redirect('portal')}>
-          Gérer l’abonnement et les factures
+          {t('Manage subscription and invoices')}
         </button>
       )}
       <p>
         {account.billing
-          ? 'Abonnement mensuel renouvelé automatiquement. Paiement et résiliation via Stripe.'
-          : 'Les abonnements payants ne sont pas activés sur cette instance.'}
+          ? t('Subscriptions renew monthly. Manage payments and cancellation through Stripe.')
+          : t('Paid subscriptions are disabled on this instance.')}
       </p>
       {error && (
         <p className="error" role="alert">

@@ -15,7 +15,7 @@ export async function provisionForAgent(store: Storage, origin: string, body: un
     const { id, secret, claim } = await provision(tx, options)
     const actor = { ...owner(id), actor: 'Agent' }
     const agent = options.agent_key
-      ? await issue(tx, actor, { name: 'Agent initial', permissions: [...operations] })
+      ? await issue(tx, actor, { name: 'Initial agent', permissions: [...operations] })
       : undefined
     const first = options.first_document
     const document = first ? await insert(tx, actor, first.collection, first.data) : undefined

@@ -1,3 +1,4 @@
+import { t, relativeTime } from './i18n'
 import {
   Activity,
   ArrowRight,
@@ -45,8 +46,8 @@ export function Overview({
   const stats = [
     [Layers3, 'Collections', entries.length],
     [Files, 'Documents', documents],
-    [HardDrive, 'Stockage', value],
-    [Activity, 'Écritures · 24 h', db.writes.reduce((sum, n) => sum + n, 0)],
+    [HardDrive, t('Storage'), value],
+    [Activity, t('Writes · 24h'), db.writes.reduce((sum, n) => sum + n, 0)],
   ] as const
   return (
     <>
@@ -57,22 +58,22 @@ export function Overview({
             <h1>{db.name}</h1>
             <span className={'status ' + (online ? '' : 'offline')}>
               <i />
-              {online ? 'En ligne' : 'Hors ligne'}
+              {online ? t('Online') : t('Offline')}
             </span>
           </div>
           <div className="row dbid">
             <code>{db.id}</code>
-            <CopyButton text={db.id} label="Copier l’identifiant" />
-            {db.demo && <span>Base d’exemple</span>}
+            <CopyButton text={db.id} label={t('Copy database ID')} />
+            {db.demo && <span>{t('Sample database')}</span>}
           </div>
           <div className="row actions">
             <button className="btn primary" onClick={() => show('connect')}>
               <Plug />
-              Connecter
+              {t('Connect')}
             </button>
             <a className="btn" href={'/' + db.id + '/export'} download>
               <Download />
-              Exporter
+              {t('Export')}
             </a>
           </div>
         </div>
@@ -88,12 +89,14 @@ export function Overview({
               {count}
               {i === 2 && <small>{unit}</small>}
               {i === 3 && (
-                <div className="bars" aria-label="Écritures par heure">
+                <div className="bars" aria-label={t('Writes per hour')}>
                   {db.writes.map((n, i) => (
                     <span
                       key={i}
                       style={{ height: Math.max(7, (n / max) * 100) + '%' }}
-                      title={n + ' écriture(s) · il y a ' + (23 - i) + ' h'}
+                      title={
+                        n + ' ' + (n === 1 ? t('write') : t('writes')) + ' · ' + relativeTime(i - 23, 'hour')
+                      }
                     />
                   ))}
                 </div>
@@ -108,15 +111,15 @@ export function Overview({
             <h2>Collections</h2>
             <button className="btn compact" onClick={() => show('collection')}>
               <Plus />
-              Nouvelle collection
+              {t('New collection')}
             </button>
           </div>
           {entries.length ? (
             <div className="collectionList">
               <div className="collectionRow tableHead">
-                <span>Nom</span>
+                <span>{t('Name')}</span>
                 <span>Documents</span>
-                <span>Dernière modification</span>
+                <span>{t('Updated')}</span>
               </div>
               {entries.slice(0, 6).map(([name, c]) => (
                 <button key={name} onClick={() => go('explorer', name)} className="collectionRow">
@@ -133,22 +136,22 @@ export function Overview({
           ) : (
             <div className="empty">
               <Layers3 />
-              <h3>Aucune collection</h3>
-              <p>Ajoutez une collection ou insérez un premier document via l’API.</p>
+              <h3>{t('No collections yet')}</h3>
+              <p>{t('Create a collection or insert your first document using the API.')}</p>
             </div>
           )}
           {entries.length > 0 && (
             <button className="panelFoot" onClick={() => go('explorer')}>
-              <span>Ouvrir l’explorateur</span>
+              <span>{t('Open explorer')}</span>
               <ArrowUpRight />
             </button>
           )}
         </section>
         <section className="panel">
           <div className="panelHead">
-            <h2>Activité récente</h2>
+            <h2>{t('Recent activity')}</h2>
             <button className="link" onClick={() => go('activity')}>
-              Tout voir <ArrowRight />
+              {t('View all')} <ArrowRight />
             </button>
           </div>
           <Feed logs={logs.slice(0, 5)} open={open} />
