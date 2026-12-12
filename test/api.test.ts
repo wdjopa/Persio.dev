@@ -249,3 +249,29 @@ test('Migrating the original cookie keeps the same databases without seeding aga
   assert.deepEqual(await result.json(), dbs)
   assert.ok(result.headers.getSetCookie().some((c) => c.startsWith('persio_session=')))
 })
+
+test('JSON export spans cursor batches, respects scopes, includes empty collections and skips tombstones', async () => {
+  const { id, secret } = await api('new', 'POST')
+  assert.deepEqual(await api(id + '/export', 'GET', undefined, secret), {})
+  for (const name of ['empty', 'items', 'private']) await api(id + '/collections', 'POST', { name }, secret)
+  await store.query(
+    `INSERT INTO documents(database_id,collection,id,data,deleted)
+    SELECT $1,'items','doc_' || n, jsonb_build_object('value', n, 'label', '🍵'), n=140
+    FROM generate_series(1,140) AS n`,
+    [id],
+  )
+  await api(id + '/private', 'POST', { visible: false }, secret)
+  const exported = await api(id + '/export', 'GET', undefined, secret)
+  assert.deepEqual(exported.empty, [])
+  assert.equal(exported.private.length, 1)
+  assert.equal(exported.items.length, 139)
+  assert.equal(new Set(exported.items.map((item: any) => item.value)).size, 139)
+  assert.ok(exported.items.every((item: any) => item.label === '🍵' && item.value < 140))
+  const key = await api(
+    id + '/keys',
+    'POST',
+    { name: 'Reader', permissions: ['read'], scope: 'items' },
+    secret,
+  )
+  assert.deepEqual(await api(id + '/export', 'GET', undefined, key.secret), { items: exported.items })
+})

@@ -29,6 +29,11 @@ CREATE TABLE IF NOT EXISTS documents (
   FOREIGN KEY (database_id, collection) REFERENCES collections ON DELETE CASCADE
 );
 
+CREATE INDEX IF NOT EXISTS active_documents_recent
+  ON documents(database_id, collection, updated_at DESC, id) WHERE NOT deleted;
+CREATE INDEX IF NOT EXISTS active_documents_export
+  ON documents(database_id, collection, created_at, id) WHERE NOT deleted;
+
 CREATE TABLE IF NOT EXISTS access_tokens (
   id text PRIMARY KEY,
   database_id text NOT NULL REFERENCES databases ON DELETE CASCADE,

@@ -1,5 +1,6 @@
 import express, { type Request, type Response, type ErrorRequestHandler } from 'express'
 import { EventEmitter } from 'node:events'
+import { pipeline } from 'node:stream/promises'
 import { z } from 'zod'
 import type { SQL, Storage } from './storage.ts'
 import {
@@ -20,7 +21,7 @@ import {
   provision,
   type Principal,
 } from './model.ts'
-import { describe, exportAll } from './queries.ts'
+import { describe, exportJSON } from './queries.ts'
 import { browserOwner, openSession, accountRoutes, limiter, type Hosted } from './access.ts'
 import { billingRoutes, stripeWebhook } from './billing.ts'
 import { capacity, meter } from './plans.ts'
@@ -214,14 +215,23 @@ export function createApp(store: Storage, hosted?: Hosted) {
       return describe(tx, user)
     }),
   )
-  api.get(
-    '/export',
-    handle(async (tx, user, _req, res) => {
+  api.get('/export', async (req, res) => {
+    // Commit metering before streaming so slow downloads can't lock monthly usage.
+    if (hosted && req.get('authorization'))
+      await store.transaction(async (tx) => {
+        const user = await auth(tx, req)
+        allow(user, 'read')
+        await meter(tx, user.id, true, false)
+      })
+    await store.transaction(async (tx) => {
+      const user = await auth(tx, req, res.locals.owner)
       allow(user, 'read')
       res.attachment(user.id + '.json')
-      return exportAll(tx, user)
-    }),
-  )
+      if (req.method === 'HEAD') return res.end()
+      res.setTimeout(30000, () => res.destroy())
+      await pipeline(exportJSON(tx, user), res)
+    })
+  })
   api.patch(
     '/settings',
     handle(async (tx, user, req) => {
@@ -322,7 +332,7 @@ export function createApp(store: Storage, hosted?: Hosted) {
         conditions.push(`strpos(lower(id || ' ' || data::text),lower($${args.length}))>0`)
       }
       const { rows } = await tx.query(
-        `SELECT *,count(*) OVER() AS total FROM documents WHERE ${conditions.join(' AND ')}
+        `SELECT *,${args.length === 4 ? '(SELECT count(*) FROM documents WHERE database_id=$1 AND collection=$2 AND NOT deleted)' : 'count(*) OVER()'} AS total FROM documents WHERE ${conditions.join(' AND ')}
       ORDER BY updated_at DESC,id LIMIT $3 OFFSET $4`,
         args,
       )
@@ -388,6 +398,7 @@ export function createApp(store: Storage, hosted?: Hosted) {
     res.status(404).json({ error: 'Route inconnue.' }),
   )
   const errors: ErrorRequestHandler = (err, _req, res, _next) => {
+    if (res.destroyed || res.headersSent) return res.destroy()
     if (err instanceof z.ZodError) return res.status(400).json({ error: err.issues[0].message })
     if (err instanceof Failure) return res.status(err.status).json({ error: err.message })
     if (err.code === '23505') return res.status(409).json({ error: 'Ce nom existe déjà.' })

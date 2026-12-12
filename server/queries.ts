@@ -40,17 +40,38 @@ export async function describe(tx: SQL, user: Principal) {
   return { ...base, collections, writes }
 }
 
-export async function exportAll(tx: SQL, user: Principal) {
-  const { rows } = await tx.query(
-    `SELECT c.name, d.id, d.data, d.created_at, d.updated_at, d.version FROM collections c
-    LEFT JOIN documents d ON c.database_id=d.database_id AND c.name=d.collection AND NOT d.deleted
-    WHERE c.database_id=$1 AND ($2::text IS NULL OR c.name=$2) ORDER BY c.name,d.created_at,d.id`,
+// A transaction-scoped cursor keeps a consistent snapshot while the HTTP client
+// receives bounded batches, including collections with no active documents.
+export async function* exportJSON(tx: SQL, user: Principal) {
+  await tx.query(
+    `DECLARE persio_export NO SCROLL CURSOR FOR
+     SELECT c.name, d.id, d.data, d.created_at, d.updated_at, d.version FROM collections c
+     LEFT JOIN documents d ON c.database_id=d.database_id AND c.name=d.collection AND NOT d.deleted
+     WHERE c.database_id=$1 AND ($2::text IS NULL OR c.name=$2)
+     ORDER BY c.name,d.created_at,d.id`,
     [user.id, user.scope],
   )
-  const collections = Object.create(null)
-  for (const row of rows) {
-    collections[row.name] ??= []
-    if (row.id) collections[row.name].push(present(row))
+  let collection: string | undefined
+  let hasDocument = false
+  yield '{'
+  for (;;) {
+    const { rows } = await tx.query('FETCH FORWARD 64 FROM persio_export')
+    if (!rows.length) break
+    const chunks: string[] = []
+    for (const row of rows) {
+      if (row.name !== collection) {
+        if (collection !== undefined) chunks.push('],')
+        collection = row.name
+        chunks.push(JSON.stringify(collection), ':[')
+        hasDocument = false
+      }
+      if (row.id) {
+        if (hasDocument) chunks.push(',')
+        chunks.push(JSON.stringify(present(row)))
+        hasDocument = true
+      }
+    }
+    yield chunks.join('')
   }
-  return collections
+  yield collection === undefined ? '}' : ']}'
 }
