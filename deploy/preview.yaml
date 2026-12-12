@@ -1,0 +1,9 @@
+# Local integration tests only. Never include this overlay on a public server.
+services:
+  smtp:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:14325:8025"
+  proxy:
+    environment:
+      DOMAIN: localhost

@@ -1,0 +1,13 @@
+node_modules/
+.npm-cache/
+dist/
+.data/
+.env*
+!.env.example
+.DS_Store
+*.log
+*.dump
+*.pem
+backups/
+coverage/
+*.secret

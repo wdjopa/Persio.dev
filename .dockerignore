@@ -1,0 +1,15 @@
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!vite.config.ts
+!public/
+!public/**
+!src/
+!src/**
+!server/
+!server/**
+!test/
+!test/**
+
+!deploy/stripe.ts

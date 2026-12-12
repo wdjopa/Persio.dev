@@ -1,0 +1,158 @@
+import { createHmac, randomInt, timingSafeEqual } from 'node:crypto'
+import type { Request, Response, Express } from 'express'
+import { rateLimit } from 'express-rate-limit'
+import { z } from 'zod'
+import nodemailer from 'nodemailer'
+import { check, hash, random } from './model.ts'
+import type { Storage } from './storage.ts'
+import { example } from './demo.ts'
+import type { Billing } from './billing.ts'
+import { configureBilling } from './billing.ts'
+
+const cookie = 'persio_session'
+const legacyCookie = 'yourdb_session'
+export type Hosted =
+  | {
+      origin: string
+      signingKey: string
+      send: (email: string, code: string) => Promise<void>
+      billing?: Billing
+      proxy?: boolean
+    }
+  | undefined
+
+export function hostedConfig(env: NodeJS.ProcessEnv = process.env): Hosted {
+  const { PUBLIC_URL, SESSION_SECRET, SMTP_URL, EMAIL_FROM } = env
+  if (!PUBLIC_URL && !SESSION_SECRET && !SMTP_URL && !env.STRIPE_SECRET_KEY) return undefined
+  if (!PUBLIC_URL || new URL(PUBLIC_URL).origin !== PUBLIC_URL || !PUBLIC_URL.startsWith('https://'))
+    throw new Error('PUBLIC_URL doit être une origine HTTPS sans barre finale.')
+  if (!SESSION_SECRET || SESSION_SECRET.length < 32 || !SMTP_URL || !EMAIL_FROM)
+    throw new Error(
+      'Le mode hébergé requiert SESSION_SECRET (32 caractères minimum), SMTP_URL et EMAIL_FROM.',
+    )
+  const smtp = nodemailer.createTransport(SMTP_URL)
+  return {
+    origin: PUBLIC_URL,
+    signingKey: SESSION_SECRET,
+    proxy: env.TRUST_PROXY === '1',
+    billing: configureBilling(env),
+    async send(email, code) {
+      await smtp.sendMail({
+        from: EMAIL_FROM,
+        to: email,
+        subject: 'Persio.dev · Code de connexion',
+        text: `Votre code Persio.dev est ${code}. Il expire dans 10 minutes et ne fonctionne qu’une fois. Ne le partagez pas. Si vous n’avez pas demandé ce code, ignorez cet e-mail.`,
+      })
+    },
+  }
+}
+
+function readCookie(req: Request, name: string) {
+  const value = req.headers.cookie
+    ?.split(';')
+    .map((x) => x.trim())
+    .find((x) => x.startsWith(name + '='))
+    ?.slice(name.length + 1)
+  if (value && /^[\w-]{43}$/.test(value)) return value
+}
+function sign(key: string, value: string) {
+  return createHmac('sha256', key).update(value).digest('hex')
+}
+export async function browserOwner(store: Storage, req: Request, hosted: Hosted) {
+  const session = readCookie(req, cookie)
+  if (!session) return
+  if (!hosted) return hash(session)
+  const { rows } = await store.query(
+    'SELECT account_id FROM console_sessions WHERE digest=$1 AND expires_at>now()',
+    [sign(hosted.signingKey, session)],
+  )
+  return rows[0]?.account_id as string | undefined
+}
+export async function openSession(store: Storage, req: Request, res: Response, hosted: Hosted) {
+  const existing = await browserOwner(store, req, hosted)
+  if (existing) return existing
+  check(!hosted, 401, 'Connexion requise.')
+  // The original console used a different cookie name. Keep the original database owner.
+  const previous = readCookie(req, legacyCookie)
+  const value = previous || random()
+  if (previous) res.clearCookie(legacyCookie, { httpOnly: true, sameSite: 'strict' })
+  else if (!req.body?.skipDemo) await store.transaction((tx) => example(tx, hash(value)))
+  res.cookie(cookie, value, { httpOnly: true, sameSite: 'strict', maxAge: 365 * 86400000 })
+  return hash(value)
+}
+
+export const limiter = (limit: number, minutes: number) =>
+  rateLimit({
+    limit,
+    windowMs: minutes * 60000,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: { error: 'Trop de requêtes. Réessayez plus tard.' },
+  })
+export function accountRoutes(app: Express, store: Storage, hosted: NonNullable<Hosted>) {
+  const emailField = z.string().trim().toLowerCase().max(254).email()
+  app.post('/auth/code', limiter(6, 15), async (req, res) => {
+    const email = emailField.parse(req.body?.email)
+    const code = String(randomInt(10000000, 100000000))
+    const digest = sign(hosted.signingKey, email + ':' + code)
+    const { rows } = await store.query(
+      `INSERT INTO login_codes(email,digest) VALUES ($1,$2)
+      ON CONFLICT(email) DO UPDATE SET digest=$2,attempts=0,issued_at=now()
+      WHERE login_codes.issued_at < now()-interval '45 seconds' RETURNING email`,
+      [email, digest],
+    )
+    check(rows.length, 429, 'Patientez 45 secondes avant de demander un autre code.')
+    try {
+      await hosted.send(email, code)
+    } catch {
+      await store.query('DELETE FROM login_codes WHERE email=$1 AND digest=$2', [email, digest])
+      return res.status(503).json({ error: 'Envoi impossible. Veuillez réessayer.' })
+    }
+    res.json({ sent: true })
+  })
+  app.post('/auth/verify', limiter(20, 15), async (req, res) => {
+    const email = emailField.parse(req.body?.email)
+    const code = z
+      .string()
+      .regex(/^\d{8}$/)
+      .parse(req.body?.code)
+    const value = random()
+    const valid = await store.transaction(async (tx) => {
+      const [row] = (
+        await tx.query(
+          `UPDATE login_codes SET attempts=attempts+1
+        WHERE email=$1 AND attempts<5 AND issued_at>now()-interval '10 minutes' RETURNING digest`,
+          [email],
+        )
+      ).rows
+      if (
+        !row ||
+        !timingSafeEqual(Buffer.from(row.digest), Buffer.from(sign(hosted.signingKey, email + ':' + code)))
+      )
+        return false
+      await tx.query('DELETE FROM login_codes WHERE email=$1', [email])
+      const [account] = (
+        await tx.query(
+          `INSERT INTO accounts(id,email) VALUES ($1,$2)
+        ON CONFLICT(email) DO UPDATE SET email=$2 RETURNING id`,
+          ['usr_' + random(15), email],
+        )
+      ).rows
+      await tx.query(
+        "INSERT INTO console_sessions(digest,account_id,expires_at) VALUES ($1,$2,now()+interval '30 days')",
+        [sign(hosted.signingKey, value), account.id],
+      )
+      return true
+    })
+    check(valid, 401, 'Code incorrect ou expiré.')
+    res.cookie(cookie, value, { httpOnly: true, secure: true, sameSite: 'lax', maxAge: 30 * 86400000 })
+    res.json({ ok: true })
+  })
+  app.post('/console/logout', async (req, res) => {
+    const value = readCookie(req, cookie)
+    if (value)
+      await store.query('DELETE FROM console_sessions WHERE digest=$1', [sign(hosted.signingKey, value)])
+    res.clearCookie(cookie, { httpOnly: true, secure: true, sameSite: 'lax' })
+    res.json({ ok: true })
+  })
+}
