@@ -2,7 +2,7 @@
 
 **Create a persistent JSON database and save your first document in one request.** An AI agent can start without an account, read the inferred schema and hand the database to a human. The human chooses which agent keys stay active. REST, MCP and the JavaScript SDK share the same documents, URLs and version history.
 
-[Guide en français](README.fr.md) · [Docker and Stripe](deploy/README.md) · [Agent example](examples/agent.mjs) · [JavaScript SDK](public/persio.js)
+[Guide en français](README.fr.md) · [Coolify](deploy/COOLIFY.md) · [Docker and Stripe](deploy/README.md) · [Agent example](examples/agent.mjs) · [JavaScript SDK](public/persio.js)
 
 ## Run locally
 
@@ -74,6 +74,10 @@ The console supports collections, document editing, activity, version restoratio
 | Developer | $19 | 500 | 5 GiB | 1,000,000 |
 
 Hosted limits are shared across an account. Before handoff, each database has 5 MiB and 10,000 calls per month. Local mode allows 50 MiB per database. Incoming documents are limited to 64 KiB. Plan limits apply to active JSON. History and audit records need separate disk capacity. Stripe is optional and disabled by default.
+
+## Deploy with Coolify
+
+Use the Git repository with the **Docker Compose** build pack, branch `main`, base directory `/` and Compose location `/compose.coolify.yaml`. Route HTTPS to `app` on internal port 4317. Set `DOMAIN`, `SMTP_URL` and `EMAIL_FROM`. Coolify generates the database and session credentials. The [Coolify guide](deploy/COOLIFY.md) covers the domain, Stripe, backups and optional deployment from GitHub Actions.
 
 ## Develop and verify
 

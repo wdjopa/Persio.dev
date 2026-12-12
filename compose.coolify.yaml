@@ -1,0 +1,47 @@
+# Coolify Git application • Docker Compose • base / • location /compose.coolify.yaml
+# Point only "app" at https://your-host:4317 in Coolify. See deploy/COOLIFY.md.
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: persio
+      POSTGRES_USER: persio
+      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_64_POSTGRES}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U persio -d persio"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    expose:
+      - "4317"
+    depends_on:
+      db:
+        condition: service_healthy
+    # The image checks /healthz using Node. The Coolify proxy terminates TLS.
+    environment:
+      PORT: "4317"
+      TRUST_PROXY: "1"
+      PUBLIC_URL: https://${DOMAIN:?}
+      DATABASE_URL: postgresql://persio:${SERVICE_PASSWORD_64_POSTGRES}@db:5432/persio
+      SESSION_SECRET: ${SERVICE_PASSWORD_64_SESSION}
+      SMTP_URL: ${SMTP_URL:?}
+      EMAIL_FROM: ${EMAIL_FROM:?}
+      APP_ORIGINS: ${APP_ORIGINS:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      STRIPE_PRICE_PERSONAL: ${STRIPE_PRICE_PERSONAL:-}
+      STRIPE_PRICE_DEVELOPER: ${STRIPE_PRICE_DEVELOPER:-}
+      STRIPE_PORTAL_CONFIGURATION: ${STRIPE_PORTAL_CONFIGURATION:-}
+
+volumes:
+  postgres:

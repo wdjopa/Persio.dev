@@ -2,8 +2,9 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
-const origin = 'https://localhost:14437'
-const inbox = 'http://127.0.0.1:14325/api/v1'
+const coolify = process.argv[2] === 'coolify'
+const origin = coolify ? 'https://localhost:14438' : 'https://localhost:14437'
+const inbox = 'http://127.0.0.1:' + (coolify ? '14326' : '14325') + '/api/v1'
 const email = randomUUID() + '@example.test'
 let cookie = ''
 async function call(path, body, token, expected = 200) {
@@ -53,6 +54,9 @@ const db = await call(
   201,
 )
 assert.equal(db.document.name, 'Docker test')
+assert.equal(db.url, origin + '/' + db.id)
+assert.equal(db.mcp_url, origin + '/mcp')
+assert.equal(new URL(db.claim_url).origin, origin)
 console.log('Provision + first write', Math.round(performance.now() - start) + 'ms')
 await call('/console/session', {}, undefined, 401)
 await call('/auth/code', { email })

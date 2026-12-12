@@ -13,4 +13,56 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
-      - run: sh deploy/preview.sh
+      - name: Validate the Coolify Compose definition
+        run: node deploy/check-coolify.mjs
+      - name: Test the Coolify stack behind a local HTTPS proxy
+        run: sh deploy/preview.sh coolify
+      - name: Test the standalone deployment
+        run: sh deploy/preview.sh
+  request-deployment:
+    name: Request deployment on Coolify
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.COOLIFY_AUTO_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: production
+    concurrency: persio-coolify-production
+    steps:
+      - name: Confirm main still points to this tested commit
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$head_sha" = "$GITHUB_SHA" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "A newer commit is on main. Skipping this request."
+          fi
+      - name: Trigger the production resource webhook
+        if: steps.head.outputs.current == 'true'
+        env:
+          COOLIFY_DEPLOY_WEBHOOK: ${{ secrets.COOLIFY_DEPLOY_WEBHOOK }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+        run: |
+          node --input-type=module <<'JS'
+          const { COOLIFY_DEPLOY_WEBHOOK, COOLIFY_TOKEN } = process.env
+          if (!COOLIFY_DEPLOY_WEBHOOK || !COOLIFY_TOKEN) throw Error('Missing production secrets')
+          const url = URL.canParse(COOLIFY_DEPLOY_WEBHOOK) && new URL(COOLIFY_DEPLOY_WEBHOOK)
+          if (!url || url.protocol !== 'https:' || url.username || url.password ||
+              url.pathname !== '/api/v1/deploy' ||
+              url.searchParams.getAll('uuid').length !== 1 ||
+              !/^[a-zA-Z0-9_-]+$/.test(url.searchParams.get('uuid') || '') ||
+              [...url.searchParams.keys()].some(key => !['uuid','force'].includes(key))) {
+            throw Error('Expected the HTTPS deploy webhook for a single Coolify application')
+          }
+          const result = await fetch(url, {
+            method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(30000),
+            headers: { Authorization: 'Bearer ' + COOLIFY_TOKEN, Accept: 'application/json' }
+          })
+          if (!result.ok) throw Error('Coolify returned HTTP ' + result.status)
+          const data = await result.json()
+          if (!data.deployments?.some(d => d.deployment_uuid))
+            throw Error('No queued deployment was confirmed by Coolify. Check the deployment log.')
+          console.log('Coolify queued the deployment. Check its final status under Deployments.')
+          JS

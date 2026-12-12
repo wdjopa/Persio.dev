@@ -2,6 +2,8 @@
 
 Une base JSON par application, commune à la console web, aux agents MCP et au SDK JavaScript. Le projet est autonome et fonctionne sur la machine locale, sans inscription. Les données persistent dans PostgreSQL embarqué (PGlite) ou dans une base PostgreSQL configurée par l’opérateur.
 
+Pour la mise en ligne, utiliser le [guide Coolify](deploy/COOLIFY.md) et le [fichier Compose dédié](compose.coolify.yaml).
+
 ## Lancer la console
 
 Utiliser Node.js 22.13 ou une version ultérieure compatible et npm. Depuis le répertoire du projet, exécuter les commandes suivantes.

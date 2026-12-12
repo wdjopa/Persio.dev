@@ -1,6 +1,8 @@
 # Deploy Persio.dev
 
-The included Compose stack runs one application process, PostgreSQL 17 and Caddy. Caddy is the only service with published production ports. The domain is a setting. No domain registration, DNS changes, charges or outgoing email are required for the local preview.
+**Deploying on Coolify?** Follow the [Coolify guide](COOLIFY.md) and select `/compose.coolify.yaml`. Coolify handles HTTPS and routes traffic to the app. Use `sh deploy/preview.sh coolify` to test that definition locally.
+
+The standalone `compose.yaml` stack runs one application process, PostgreSQL 17 and Caddy. Caddy is the only service with published production ports. The domain is a setting. No domain registration, DNS changes, charges or outgoing email are required for the local preview.
 
 ## Test a hosted installation on your machine
 

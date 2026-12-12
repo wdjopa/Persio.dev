@@ -1,0 +1,22 @@
+# Integration tests only. Emulate the external HTTPS proxy on loopback.
+services:
+  smtp:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:14326:8025"
+  proxy:
+    image: caddy:2-alpine
+    environment:
+      DOMAIN: localhost
+    ports:
+      - "127.0.0.1:14438:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - test_certificates:/data
+      - test_config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+volumes:
+  test_certificates:
+  test_config:
