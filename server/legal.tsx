@@ -25,7 +25,8 @@ function Contact() {
 function Publisher() {
   return (
     <p>
-      Devoile operates Persio.dev from Bonamoussadi, Douala, Cameroon. Contact us at <Contact />.
+      Devoile operates Persio.dev from Bonamoussadi, Douala, Cameroon. Email <Contact /> or call{' '}
+      <a href="tel:+237682015063">+237 6 82 01 50 63</a>.
     </p>
   )
 }

@@ -46,6 +46,7 @@ test('Promotion keeps old keys and claims, enables permanent workspaces and publ
     const html = await (await call(path)).text()
     assert.ok(html.includes('lang="en"') && html.includes('contact@devoile.net') && html.includes('Devoile'))
     assert.ok(html.includes(origin + path))
+    if (path === '/legal') assert.ok(html.includes('tel:+237682015063'))
     assert.ok((await (await call('/sitemap.xml')).text()).includes(origin + path))
   }
   assert.match(await (await call('/docs.md')).text(), /private workspace key/)
