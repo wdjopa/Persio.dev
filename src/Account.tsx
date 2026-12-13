@@ -2,10 +2,11 @@ import { LanguageSwitch } from './LanguageSwitch'
 import { home, t, monthlyPrice, documentCount, language } from './i18n'
 import { useState, useEffect, type FormEvent } from 'react'
 import { ArrowRight, Database, LogOut } from 'lucide-react'
-import { api, size, type Key } from './shared'
+import { api, Code, size, type Key } from './shared'
 
 type Plan = { name: string; price: number; databases: number; storage: number; operations: number }
 export type Account = {
+  preview?: boolean
   email: string
   plan: string
   subscription_status: string | null
@@ -17,7 +18,104 @@ export type Account = {
   billing: boolean
   plans: Record<string, Plan>
 }
-export function SignIn({ claim }: { claim: boolean }) {
+function PreviewAccess({ claim }: { claim: boolean }) {
+  const [key, setKey] = useState('')
+  const [existing, setExisting] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    setBusy(true)
+    setError('')
+    try {
+      if (!key && !existing) {
+        setKey((await api<{ key: string }>('auth/preview/new', 'POST', {})).key)
+      } else {
+        await api('auth/preview/login', 'POST', { key: key || String(data.get('key')).trim() })
+        window.location.reload()
+      }
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <main className="accountPage">
+      <form className="panel stack authCard" onSubmit={submit}>
+        <div className="row spread">
+          <a className="brand" href={home}>
+            <img src="/mark.svg" alt="" />
+            Persio.dev
+          </a>
+          <LanguageSwitch />
+        </div>
+        <h1>
+          {key ? t('Save your workspace key') : claim ? t('Claim your database') : t('Preview workspace')}
+        </h1>
+        {key ? (
+          <>
+            <p>
+              {t(
+                'Save this key in your password manager. Anyone with the key can access your workspace. We cannot recover it.',
+              )}
+            </p>
+            <Code text={key} />
+            <label className="row">
+              <input type="checkbox" required />
+              {t('I saved my key')}
+            </label>
+          </>
+        ) : existing ? (
+          <label>
+            {t('Workspace key')}
+            <input
+              name="key"
+              type="password"
+              autoComplete="current-password"
+              placeholder="pv_…"
+              required
+              autoFocus
+            />
+          </label>
+        ) : (
+          <>
+            <p>
+              {t(
+                'This preview is for test data. Create a free workspace with a private key or use your existing key.',
+              )}
+            </p>
+            {claim && <p>{t('You can review the database and agent permissions before you confirm.')}</p>}
+          </>
+        )}
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+        <button className="btn primary" disabled={busy}>
+          {busy ? t('Please wait…') : key || existing ? t('Open workspace') : t('Create preview workspace')}{' '}
+          <ArrowRight />
+        </button>
+        {!key && (
+          <button
+            className="link"
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setError('')
+              setExisting(!existing)
+            }}
+          >
+            {existing ? t('Create preview workspace') : t('I already have a workspace key')}
+          </button>
+        )}
+      </form>
+    </main>
+  )
+}
+export function SignIn({ claim, preview }: { claim: boolean; preview?: boolean }) {
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState(false)
   const [error, setError] = useState('')
@@ -41,6 +139,7 @@ export function SignIn({ claim }: { claim: boolean }) {
       setBusy(false)
     }
   }
+  if (preview) return <PreviewAccess claim={claim} />
   return (
     <main className="accountPage">
       <form className="panel stack authCard" onSubmit={submit}>

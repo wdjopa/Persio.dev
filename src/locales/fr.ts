@@ -1,5 +1,19 @@
 // French is opt-in. The source strings in the console and API are English.
 export const french = {
+  'Preview workspace': 'Espace de test',
+  'Save your workspace key': 'Enregistrez votre clé d’accès',
+  'Save this key in your password manager. Anyone with the key can access your workspace. We cannot recover it.':
+    'Conservez cette clé dans votre gestionnaire de mots de passe. Elle donne accès à votre espace. Nous ne pouvons pas la récupérer.',
+  'I saved my key': 'J’ai enregistré ma clé',
+  'Workspace key': 'Clé d’accès à l’espace',
+  'This preview is for test data. Create a free workspace with a private key or use your existing key.':
+    'Cette prévisualisation est réservée aux données de test. Créez un espace gratuit avec une clé privée ou utilisez votre clé existante.',
+  'You can review the database and agent permissions before you confirm.':
+    'Vous pourrez vérifier la base et les permissions de l’agent avant de confirmer.',
+  'Open workspace': 'Ouvrir mon espace',
+  'Create preview workspace': 'Créer un espace de test',
+  'I already have a workspace key': 'J’ai déjà une clé d’accès',
+  'Invalid workspace key.': 'Clé d’accès invalide.',
   Updated: 'Modifié le',
   'Kitchen agent': 'Agent cuisine',
   'AI assistant': 'Assistant IA',

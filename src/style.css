@@ -1540,6 +1540,10 @@ main.accountPage {
   padding: clamp(22px, 5vw, 36px);
   box-shadow: 0 12px 40px #18121009;
 }
+.authCard pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .authCard .brand {
   height: auto;
   padding: 0 0 14px;

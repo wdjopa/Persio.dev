@@ -63,7 +63,11 @@ async function session(skipDemo = false) {
     body: JSON.stringify({ skipDemo }),
   })
   const data = await response.json()
-  if (!response.ok) throw Object.assign(new Error(localizeError(data.error)), { status: response.status })
+  if (!response.ok)
+    throw Object.assign(new Error(localizeError(data.error)), {
+      status: response.status,
+      preview: response.headers.get('X-Persio-Auth') === 'preview',
+    })
   return Object.assign(data as Base[], { hosted: response.headers.get('X-Persio-Mode') === 'hosted' })
 }
 const titles = {
@@ -108,11 +112,14 @@ function App() {
   const [doc, setDoc] = useState<DocumentRow>()
   const [path, setPath] = useState('')
   const [ready, setReady] = useState(false)
-  const [login, setLogin] = useState(false)
+  const [login, setLogin] = useState<'preview' | 'email'>()
   const [account, setAccount] = useState<Account>()
   async function refreshAccount(sync = false) {
     if (sync) await api('console/sync', 'POST')
-    setAccount(await api<Account>('console/account'))
+    const user = await api<Account>('console/account')
+    user.preview = user.email.endsWith('@preview.invalid')
+    if (user.preview) user.email = t('Preview workspace') + ' · ' + user.email.split('@')[0]
+    setAccount(user)
   }
   useEffect(() => {
     if (modal === 'account' && account) void refreshAccount().catch((e) => setError(e.message))
@@ -143,7 +150,7 @@ function App() {
         setId((list.find((b) => b.id === localStorage.lastDB) ?? list[0])?.id || '')
         setReady(true)
       })
-      .catch((e) => (e.status === 401 ? setLogin(true) : setFailure(e.message)))
+      .catch((e) => (e.status === 401 ? setLogin(e.preview ? 'preview' : 'email') : setFailure(e.message)))
   }, [])
   useEffect(() => {
     if (!id) return
@@ -184,7 +191,7 @@ function App() {
       })
       .catch((e) => {
         if (!stale) {
-          if (e.status === 401 && account) setLogin(true)
+          if (e.status === 401 && account) setLogin(account.preview ? 'preview' : 'email')
           else setFailure(e.message)
         }
       })
@@ -480,7 +487,7 @@ function App() {
       )}
     </Modal>
   )
-  if (login) return <SignIn claim={!!claim} />
+  if (login) return <SignIn claim={!!claim} preview={login === 'preview'} />
   if (ready && !id && !failure)
     return (
       <main className="accountPage">

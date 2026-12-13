@@ -177,7 +177,7 @@ function Home({ fr, origin }: { fr: boolean; origin: string }) {
     </>
   )
 }
-function Docs({ origin, mcp, hosted }: { origin: string; mcp: boolean; hosted: boolean }) {
+function Docs({ origin, mcp, hosted }: { origin: string; mcp: boolean; hosted: Hosted }) {
   return (
     <article>
       <small>Persio.dev / {mcp ? 'MCP' : 'Quickstart'}</small>
@@ -251,9 +251,13 @@ function Docs({ origin, mcp, hosted }: { origin: string; mcp: boolean; hosted: b
       <h2>Hand off the database</h2>
       <p>
         Share only the private claim_url with the intended owner.{' '}
-        {hosted ? 'Sign in by email. ' : 'Open the link in your usual browser. '}Review the document count and
-        the permissions of each key. Select only the keys you want to keep. Confirm once. The initial
-        administrator key is always revoked.
+        {hosted?.preview
+          ? 'Create a preview workspace or use your private workspace key. Use test data only. '
+          : hosted
+            ? 'Sign in by email. '
+            : 'Open the link in your usual browser. '}
+        Review the document count and the permissions of each key. Select only the keys you want to keep.
+        Confirm once. The initial administrator key is always revoked.
       </p>
       <p>
         <a href="/openapi.json">OpenAPI reference</a> ·{' '}
@@ -363,7 +367,7 @@ function Site({ path, origin, hosted }: { path: Path; origin: string; hosted: Ho
               </p>
             </section>
           ) : (
-            <Docs origin={origin} mcp={path === '/docs/mcp'} hosted={!!hosted} />
+            <Docs origin={origin} mcp={path === '/docs/mcp'} hosted={hosted} />
           )}
         </main>
         <footer>
@@ -455,15 +459,17 @@ export function publicSite(app: Express, hosted: Hosted) {
             .type('text/markdown')
             .send(
               '---\nname: persio\ndescription: Create and manage Persio.dev JSON databases for an agent or web application.\n---\n\n' +
-                guide(origin, !!hosted),
+                guide(origin, !!hosted, hosted?.preview),
             )
         case '/llms-full.txt':
         case '/docs.md':
-          return res.type('text/markdown').send(guide(origin, !!hosted))
+          return res.type('text/markdown').send(guide(origin, !!hosted, hosted?.preview))
       }
       res.vary('Accept')
       if (req.accepts(['html', 'text/markdown']) === 'text/markdown')
-        return res.type('text/markdown').send(path === '/pricing' ? pricing : guide(origin, !!hosted))
+        return res
+          .type('text/markdown')
+          .send(path === '/pricing' ? pricing : guide(origin, !!hosted, hosted?.preview))
       let html = cache.get(path)
       if (!html) {
         html = '<!doctype html>' + renderToStaticMarkup(<Site path={path} origin={origin} hosted={hosted} />)

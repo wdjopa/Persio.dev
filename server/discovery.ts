@@ -14,7 +14,7 @@ export const pricing = Object.values(plans)
       `- ${p.name}: USD ${p.price}/month, ${p.databases} databases, ${p.storage} MiB storage, ${p.operations} API calls per month.`,
   )
   .join('\n')
-export function guide(origin: string, hosted: boolean) {
+export function guide(origin: string, hosted: boolean, preview = false) {
   return `# Persio.dev — JSON databases for AI agents
 
 Persio.dev lets an AI agent create a persistent JSON database and save its first document in a single HTTP request. No account is needed to start. REST, the JavaScript SDK and MCP access the same documents. There is no vector search or SQL interface.
@@ -46,11 +46,11 @@ Use Streamable HTTP at ${origin}/mcp. Start with create_database or set a Bearer
 
 ## Hand off to the human
 
-Open claim_url, ${hosted ? 'verify the owner email by one-time code' : 'use the same browser profile'}, review the name and document count, then confirm. The URL and documents stay the same. The initial admin key is revoked. The owner must explicitly retain the agent key to keep the agent connected. A claimed link cannot be reused.
+Open claim_url, ${preview ? 'have the human create a preview workspace or use their private workspace key' : hosted ? 'verify the owner email by one-time code' : 'use the same browser profile'}, review the name and document count, then confirm. The URL and documents stay the same. The initial admin key is revoked. The owner must explicitly retain the agent key to keep the agent connected. A claimed link cannot be reused.
 
 ## Limits
 
-${hosted ? 'Unclaimed databases have 5 MiB and 10,000 calls per month. Hosted subscriptions apply per account.\n' + pricing : 'This local instance stores up to 50 MiB of active JSON per database. Paid plans are for hosted instances.'}
+${preview ? 'Preview for test data only. Unclaimed databases have 5 MiB and 10,000 calls per month. Only the Free plan is enabled.' : hosted ? 'Unclaimed databases have 5 MiB and 10,000 calls per month. Hosted subscriptions apply per account.\n' + pricing : 'This local instance stores up to 50 MiB of active JSON per database. Paid plans are for hosted instances.'}
 
 ## Reference
 

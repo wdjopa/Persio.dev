@@ -13,17 +13,8 @@ const env = {
   SERVICE_PASSWORD_64_POSTGRES: randomBytes(32).toString('hex'),
   SERVICE_PASSWORD_64_SESSION: randomBytes(32).toString('hex'),
 }
-function rendered(override = {}) {
-  const cmd = [
-    'compose',
-    '--env-file',
-    '/dev/null',
-    '-f',
-    'compose.coolify.yaml',
-    'config',
-    '--format',
-    'json',
-  ]
+function rendered(override = {}, definition = 'compose.coolify.yaml') {
+  const cmd = ['compose', '--env-file', '/dev/null', '-f', definition, 'config', '--format', 'json']
   return spawnSync('docker', cmd, {
     cwd: fileURLToPath(new URL('../', import.meta.url)),
     env: { ...env, ...override },
@@ -58,4 +49,16 @@ assert.equal(app.environment.STRIPE_SECRET_KEY, '')
 for (const key of ['DOMAIN', 'SMTP_URL', 'EMAIL_FROM']) {
   assert.notEqual(rendered({ [key]: '' }).status, 0, key + ' must be required')
 }
-console.log('Coolify Compose settings, internal routing, persistent storage and required variables passed.')
+const url = 'https://preview.example'
+const preview = rendered({ PUBLIC_URL: url }, 'compose.preview.yaml')
+assert.equal(preview.status, 0, preview.error?.message || preview.stderr)
+const stack = JSON.parse(preview.stdout).services
+assert.equal(stack.app.environment.PERSIO_PREVIEW, '1')
+assert.equal(stack.app.environment.PUBLIC_URL, url)
+assert.equal(stack.app.environment.SESSION_SECRET, env.SERVICE_PASSWORD_64_SESSION)
+assert.equal(stack.app.environment.DATABASE_URL, app.environment.DATABASE_URL)
+assert.ok(!Object.keys(stack.app.environment).some((key) => /^(STRIPE_|SMTP_|EMAIL_)/.test(key)))
+assert.ok(stack.db.volumes.some((volume) => volume.source === 'preview-data'))
+assert.ok(!stack.db.ports?.length && !stack.app.ports?.length)
+assert.ok(!app.environment.PERSIO_PREVIEW)
+console.log('Coolify production and preview routing, storage and required variables passed.')

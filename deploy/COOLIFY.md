@@ -101,3 +101,9 @@ docker exec -i "$DB_CONTAINER" pg_restore --list < "$dump" > /dev/null
 Encrypt and copy the backups off-host. Regularly restore a copy into an isolated database. Review migrations and verify a backup before updating or rolling back.
 
 Keep one app replica while notifications and rate limits use process-local state. Monitor storage, uptime, SMTP delivery and Stripe events. Before commercial launch, finalize service terms, privacy, retention and operator contact details. Verify the public domain in webmaster tools and submit the live sitemap.
+
+## Isolated preview without an email provider
+
+For a test deployment, use a separate Coolify application with `/compose.preview.yaml` and set `PUBLIC_URL` to its external HTTPS origin without a trailing slash. Use the same routing and generated secrets as in the production instructions. This runs PostgreSQL on a dedicated volume. Keep test data separate from production. Never point either service at the other service's database.
+
+Only this explicit preview enables workspace keys. At `/app`, create a workspace and save its private key in a password manager before signing in. The server stores a hash and cannot recover lost keys. To return on another device, use the existing key. Open an agent's private claim link to review and accept the database. Preview accounts have a reserved internal identifier under `preview.invalid`, no mail delivery and no payments. Use the database export before retiring the preview. Production uses verified email accounts and a separate volume.

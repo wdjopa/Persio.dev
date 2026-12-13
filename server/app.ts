@@ -99,6 +99,7 @@ export function createApp(store: Storage, hosted?: Hosted) {
     res.status(201).json(await provisionForAgent(store, baseURL(req), req.body))
   })
   app.post('/console/session', async (req, res) => {
+    if (hosted?.preview) res.set('X-Persio-Auth', 'preview')
     const digest = await openSession(store, req, res, hosted)
     res.set('X-Persio-Mode', hosted ? 'hosted' : 'local')
     res.json(
