@@ -127,3 +127,18 @@ BEGIN
 END $$;
 CREATE OR REPLACE TRIGGER track_live_bytes AFTER INSERT OR UPDATE ON documents
   FOR EACH ROW EXECUTE FUNCTION persio_document_size();
+
+CREATE TABLE IF NOT EXISTS checkout_acceptances (
+  checkout_id text PRIMARY KEY,
+  account_id text NOT NULL,
+  terms_version text NOT NULL,
+  plan text NOT NULL,
+  accepted_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Only the encrypted endpoint signing secret is persisted. The Stripe API key stays in runtime settings.
+CREATE TABLE IF NOT EXISTS stripe_endpoints (
+  origin text PRIMARY KEY,
+  endpoint_id text NOT NULL,
+  sealed_secret text NOT NULL
+);

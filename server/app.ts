@@ -78,6 +78,8 @@ export function createApp(store: Storage, hosted?: Hosted) {
   })
   publicSite(app, hosted)
   if (hosted?.billing) stripeWebhook(app, store, hosted.billing)
+  else if (hosted?.workspace)
+    app.post('/stripe/webhook', (_req, res) => res.status(503).json({ error: 'Billing is not configured.' }))
   app.use(express.json({ limit: '256kb' }))
   if (hosted) {
     const provisionLimit = limiter(10, 60)
@@ -88,7 +90,14 @@ export function createApp(store: Storage, hosted?: Hosted) {
     })
     app.use(['/console/checkout', '/console/sync', '/console/portal'], limiter(30, 5))
     accountRoutes(app, store, hosted)
-    billingRoutes(app, store, hosted.origin, hosted.billing, (req) => browserOwner(store, req, hosted))
+    billingRoutes(
+      app,
+      store,
+      hosted.origin,
+      hosted.billing,
+      (req) => browserOwner(store, req, hosted),
+      hosted.workspace ? 'workspace' : hosted.preview ? 'preview' : 'email',
+    )
   }
 
   app.get('/healthz', async (_req, res) => {
@@ -99,6 +108,7 @@ export function createApp(store: Storage, hosted?: Hosted) {
     res.status(201).json(await provisionForAgent(store, baseURL(req), req.body))
   })
   app.post('/console/session', async (req, res) => {
+    if (hosted?.workspace) res.set('X-Persio-Auth', 'workspace')
     if (hosted?.preview) res.set('X-Persio-Auth', 'preview')
     const digest = await openSession(store, req, res, hosted)
     res.set('X-Persio-Mode', hosted ? 'hosted' : 'local')

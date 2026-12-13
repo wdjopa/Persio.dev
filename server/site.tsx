@@ -3,11 +3,13 @@ import type { Express } from 'express'
 import { resolve } from 'node:path'
 import { Artwork } from '../src/Artwork.tsx'
 import { guide, openapi, quickstart, pricing, starter } from './discovery.ts'
+import { Legal, legalPages, type LegalPath } from './legal.tsx'
 import { plans } from './plans.ts'
 import type { Hosted } from './access.ts'
 
 const repo = 'https://github.com/wdjopa/Persio.dev'
 const pages = {
+  ...legalPages,
   '/': [
     'Persio.dev — Persistent JSON databases for AI agents',
     'Create a JSON database and save your first document in one request. Connect agents over MCP, REST or JavaScript and hand off the same database to a human.',
@@ -253,9 +255,11 @@ function Docs({ origin, mcp, hosted }: { origin: string; mcp: boolean; hosted: H
         Share only the private claim_url with the intended owner.{' '}
         {hosted?.preview
           ? 'Create a preview workspace or use your private workspace key. Use test data only. '
-          : hosted
-            ? 'Sign in by email. '
-            : 'Open the link in your usual browser. '}
+          : hosted?.workspace
+            ? 'Create a workspace or sign in with your private workspace key. '
+            : hosted
+              ? 'Sign in by email. '
+              : 'Open the link in your usual browser. '}
         Review the document count and the permissions of each key. Select only the keys you want to keep.
         Confirm once. The initial administrator key is always revoked.
       </p>
@@ -269,6 +273,7 @@ function Docs({ origin, mcp, hosted }: { origin: string; mcp: boolean; hosted: H
 }
 function Site({ path, origin, hosted }: { path: Path; origin: string; hosted: Hosted }) {
   const [title, desc] = pages[path]
+  const legal = Object.hasOwn(legalPages, path)
   const fr = path === '/fr',
     home = fr || path === '/'
   const url = origin + path
@@ -295,14 +300,20 @@ function Site({ path, origin, hosted }: { path: Path; origin: string; hosted: Ho
         <link rel="icon" href="/mark.svg" />
         <link rel="preload" href="/geist.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         <link rel="stylesheet" href="/site.css" />
-        <link rel="alternate" type="text/markdown" href="/docs.md" />
+        {!legal && (
+          <link
+            rel="alternate"
+            type="text/markdown"
+            href={path === '/pricing' ? '/pricing.md' : '/docs.md'}
+          />
+        )}
         <link rel="service-desc" type="application/vnd.oai.openapi+json" href="/openapi.json" />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
             __html: schema(
               url,
-              home ? 'SoftwareApplication' : path === '/pricing' ? 'WebPage' : 'TechArticle',
+              home ? 'SoftwareApplication' : legal || path === '/pricing' ? 'WebPage' : 'TechArticle',
               title,
               desc,
             ),
@@ -329,15 +340,18 @@ function Site({ path, origin, hosted }: { path: Path; origin: string; hosted: Ho
           </nav>
         </header>
         <main>
-          {home ? (
+          {legal ? (
+            <Legal path={path as LegalPath} />
+          ) : home ? (
             <Home origin={origin} fr={fr} />
           ) : path === '/pricing' ? (
             <section className="pricing">
               <small>Persio.dev / Pricing</small>
               <h1>Start with one request.</h1>
               <p>
-                Hosted plans share storage and monthly API calls across your databases. All plans include
-                REST, MCP, the SDK and history.
+                For business use only. Prices include any taxes charged by Devoile. No delivery fees. Hosted
+                plans share storage and monthly API calls across your databases. All plans include REST, MCP,
+                the SDK and history.
               </p>
               <div className="plans">
                 {Object.entries(plans).map(([id, p]) => (
@@ -362,8 +376,13 @@ function Site({ path, origin, hosted }: { path: Path; origin: string; hosted: Ho
                   ? 'Before claiming, an agent database includes 5 MiB and 10,000 calls per month.'
                   : 'This is a local installation. It includes 50 MiB per database.'}{' '}
                 {hosted?.billing
-                  ? 'Manage your subscription and cancellation through the Stripe portal.'
-                  : 'Paid checkout is disabled on this installation.'}
+                  ? 'Plans renew monthly. Manage invoices or cancel at the end of the billing period through Stripe.'
+                  : 'Only Free is available right now.'}
+              </p>
+              <p className="legalLinks">
+                <a href="/terms">Terms of Service</a>
+                <a href="/refunds">Cancellation and refunds</a>
+                <a href="/privacy">Privacy Policy</a>
               </p>
             </section>
           ) : (
@@ -375,6 +394,10 @@ function Site({ path, origin, hosted }: { path: Path; origin: string; hosted: Ho
             <img src="/mark.svg" width="24" height="24" alt="" />
             Persio.dev
           </a>
+          <a href="/terms">Terms</a>
+          <a href="/privacy">Privacy</a>
+          <a href="/refunds">Refunds</a>
+          <a href="/legal">Legal notice</a>
           <a href="/llms.txt">llms.txt</a>
           <a href="/openapi.json">OpenAPI</a>
           <a href={repo}>GitHub</a>
@@ -452,24 +475,24 @@ export function publicSite(app: Express, hosted: Hosted) {
           return res
             .type('text/plain')
             .send(
-              `# Persio.dev\n\n> Persistent JSON databases for agents and their apps. POST ${origin}/databases to start without an account. Store credentials privately.\n\n## Start\n- [Agent quickstart](${origin}/docs.md)\n- [MCP guide](${origin}/docs/mcp)\n- [OpenAPI](${origin}/openapi.json)\n- [Pricing](${origin}/pricing.md)\n- [Source](${repo})\n`,
+              `# Persio.dev\n\n> Persistent JSON databases for agents and their apps. POST ${origin}/databases to start without an account. Store credentials privately.\n\n## Start\n- [Agent quickstart](${origin}/docs.md)\n- [MCP guide](${origin}/docs/mcp)\n- [OpenAPI](${origin}/openapi.json)\n- [Pricing](${origin}/pricing.md)\n- [Business terms](${origin}/terms)\n- [Privacy](${origin}/privacy)\n- [Source](${repo})\n`,
             )
         case '/skill.md':
           return res
             .type('text/markdown')
             .send(
               '---\nname: persio\ndescription: Create and manage Persio.dev JSON databases for an agent or web application.\n---\n\n' +
-                guide(origin, !!hosted, hosted?.preview),
+                guide(origin, !!hosted, hosted?.preview, hosted?.workspace),
             )
         case '/llms-full.txt':
         case '/docs.md':
-          return res.type('text/markdown').send(guide(origin, !!hosted, hosted?.preview))
+          return res.type('text/markdown').send(guide(origin, !!hosted, hosted?.preview, hosted?.workspace))
       }
       res.vary('Accept')
-      if (req.accepts(['html', 'text/markdown']) === 'text/markdown')
+      if (!Object.hasOwn(legalPages, path) && req.accepts(['html', 'text/markdown']) === 'text/markdown')
         return res
           .type('text/markdown')
-          .send(path === '/pricing' ? pricing : guide(origin, !!hosted, hosted?.preview))
+          .send(path === '/pricing' ? pricing : guide(origin, !!hosted, hosted?.preview, hosted?.workspace))
       let html = cache.get(path)
       if (!html) {
         html = '<!doctype html>' + renderToStaticMarkup(<Site path={path} origin={origin} hosted={hosted} />)

@@ -6,7 +6,7 @@ import { api, Code, size, type Key } from './shared'
 
 type Plan = { name: string; price: number; databases: number; storage: number; operations: number }
 export type Account = {
-  preview?: boolean
+  auth?: 'preview' | 'workspace' | 'email'
   email: string
   plan: string
   subscription_status: string | null
@@ -16,9 +16,27 @@ export type Account = {
   databases: number
   bytes: number
   billing: boolean
+  termsVersion: string
   plans: Record<string, Plan>
 }
-function PreviewAccess({ claim }: { claim: boolean }) {
+function LegalLinks() {
+  return (
+    <div className="policyLinks">
+      <a target="_blank" rel="noopener noreferrer" href="/terms">
+        {t('Terms of Service')}
+      </a>
+      <a target="_blank" rel="noopener noreferrer" href="/privacy">
+        {t('Privacy Policy')}
+      </a>
+      <a target="_blank" rel="noopener noreferrer" href="/refunds">
+        {t('Cancellation and refunds')}
+      </a>
+    </div>
+  )
+}
+function WorkspaceAccess({ claim, preview }: { claim: boolean; preview: boolean }) {
+  const path = preview ? 'auth/preview/' : 'auth/workspace/'
+  const createLabel = preview ? t('Create preview workspace') : t('Create free workspace')
   const [key, setKey] = useState('')
   const [existing, setExisting] = useState(false)
   const [error, setError] = useState('')
@@ -30,9 +48,9 @@ function PreviewAccess({ claim }: { claim: boolean }) {
     setError('')
     try {
       if (!key && !existing) {
-        setKey((await api<{ key: string }>('auth/preview/new', 'POST', {})).key)
+        setKey((await api<{ key: string }>(path + 'new', 'POST', {})).key)
       } else {
-        await api('auth/preview/login', 'POST', { key: key || String(data.get('key')).trim() })
+        await api(path + 'login', 'POST', { key: key || String(data.get('key')).trim() })
         window.location.reload()
       }
     } catch (e) {
@@ -52,7 +70,13 @@ function PreviewAccess({ claim }: { claim: boolean }) {
           <LanguageSwitch />
         </div>
         <h1>
-          {key ? t('Save your workspace key') : claim ? t('Claim your database') : t('Preview workspace')}
+          {key
+            ? t('Save your workspace key')
+            : claim
+              ? t('Claim your database')
+              : preview
+                ? t('Preview workspace')
+                : t('Your workspace')}
         </h1>
         {key ? (
           <>
@@ -74,7 +98,7 @@ function PreviewAccess({ claim }: { claim: boolean }) {
               name="key"
               type="password"
               autoComplete="current-password"
-              placeholder="pv_…"
+              placeholder={preview ? 'pv_…' : 'wk_…'}
               required
               autoFocus
             />
@@ -82,12 +106,21 @@ function PreviewAccess({ claim }: { claim: boolean }) {
         ) : (
           <>
             <p>
-              {t(
-                'This preview is for test data. Create a free workspace with a private key or use your existing key.',
-              )}
+              {preview
+                ? t(
+                    'This preview is for test data. Create a free workspace with a private key or use your existing key.',
+                  )
+                : t(
+                    'Create a workspace for your business or sign in with a key you saved earlier. No card required.',
+                  )}
             </p>
             {claim && <p>{t('You can review the database and agent permissions before you confirm.')}</p>}
           </>
+        )}
+        {!key && !existing && (
+          <p className="businessNote">
+            {t('By creating a workspace, you agree to the Terms of Service for business use.')}
+          </p>
         )}
         {error && (
           <p role="alert" className="error">
@@ -95,8 +128,7 @@ function PreviewAccess({ claim }: { claim: boolean }) {
           </p>
         )}
         <button className="btn primary" disabled={busy}>
-          {busy ? t('Please wait…') : key || existing ? t('Open workspace') : t('Create preview workspace')}{' '}
-          <ArrowRight />
+          {busy ? t('Please wait…') : key || existing ? t('Open workspace') : createLabel} <ArrowRight />
         </button>
         {!key && (
           <button
@@ -108,14 +140,23 @@ function PreviewAccess({ claim }: { claim: boolean }) {
               setExisting(!existing)
             }}
           >
-            {existing ? t('Create preview workspace') : t('I already have a workspace key')}
+            {existing ? createLabel : t('I already have a workspace key')}
           </button>
         )}
+        <LegalLinks />
       </form>
     </main>
   )
 }
-export function SignIn({ claim, preview }: { claim: boolean; preview?: boolean }) {
+export function SignIn({
+  claim,
+  preview,
+  workspace,
+}: {
+  claim: boolean
+  preview?: boolean
+  workspace?: boolean
+}) {
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState(false)
   const [error, setError] = useState('')
@@ -139,7 +180,7 @@ export function SignIn({ claim, preview }: { claim: boolean; preview?: boolean }
       setBusy(false)
     }
   }
-  if (preview) return <PreviewAccess claim={claim} />
+  if (preview || workspace) return <WorkspaceAccess claim={claim} preview={!!preview} />
   return (
     <main className="accountPage">
       <form className="panel stack authCard" onSubmit={submit}>
@@ -213,6 +254,7 @@ export function SignIn({ claim, preview }: { claim: boolean; preview?: boolean }
             {t('Change email or resend code')}
           </button>
         )}
+        <LegalLinks />
       </form>
     </main>
   )
@@ -282,6 +324,7 @@ export function Claim({
 export function AccountPanel({ account }: { account: Account }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [accepted, setAccepted] = useState(false)
   const plan = account.plans[account.plan]
   const status = account.subscription_status
   const subscribed = status && !['canceled', 'incomplete_expired'].includes(status)
@@ -289,7 +332,11 @@ export function AccountPanel({ account }: { account: Account }) {
     setBusy(true)
     setError('')
     try {
-      const data = await api<{ url: string }>('console/' + path, 'POST', { plan: selected, language })
+      const data = await api<{ url: string }>('console/' + path, 'POST', {
+        plan: selected,
+        language,
+        ...(selected && accepted ? { termsVersion: account.termsVersion, business: true } : {}),
+      })
       if (path !== 'logout' && location.pathname === '/claim' && location.hash)
         sessionStorage.persioHandoff = String(Date.now() + 3600000) + '.' + location.hash.slice(1)
       location.assign(path === 'logout' ? home : data.url)
@@ -329,6 +376,17 @@ export function AccountPanel({ account }: { account: Account }) {
           <p className="error">{t('Payment is overdue. Update your payment method.')}</p>
         )}
       </div>
+      <LegalLinks />
+      {account.billing && !subscribed && (
+        <label className="businessConsent">
+          <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
+          <span>
+            {t(
+              'I subscribe for business use, have authority to do so and agree to the Terms of Service. My plan will renew monthly until canceled.',
+            )}
+          </span>
+        </label>
+      )}
       {account.billing &&
         !subscribed &&
         Object.entries(account.plans)
@@ -342,7 +400,11 @@ export function AccountPanel({ account }: { account: Account }) {
                   {p.operations.toLocaleString(language)} {t('calls per month')}
                 </p>
               </div>
-              <button className="btn primary" disabled={busy} onClick={() => redirect('checkout', k)}>
+              <button
+                className="btn primary"
+                disabled={busy || !accepted}
+                onClick={() => redirect('checkout', k)}
+              >
                 {monthlyPrice(p.price)} <ArrowRight />
               </button>
             </div>
@@ -355,7 +417,7 @@ export function AccountPanel({ account }: { account: Account }) {
       <p>
         {account.billing
           ? t('Subscriptions renew monthly. Manage payments and cancellation through Stripe.')
-          : t('Paid subscriptions are disabled on this instance.')}
+          : t('Only the Free plan is available right now.')}
       </p>
       {error && (
         <p className="error" role="alert">

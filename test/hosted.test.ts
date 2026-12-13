@@ -7,6 +7,7 @@ import { createApp } from '../server/app.ts'
 import { connect, type Storage } from '../server/storage.ts'
 import { hostedConfig } from '../server/access.ts'
 import { random } from '../server/model.ts'
+import { termsVersion } from '../server/billing.ts'
 import { starter } from '../server/discovery.ts'
 
 let store: Storage, server: Server, url: string
@@ -36,13 +37,16 @@ before(async () => {
   const open = {
     url: 'https://checkout.stripe.test/1',
     id: 'cs_1',
-    metadata: { plan: 'personal' },
+    metadata: { plan: 'personal', terms_version: termsVersion },
     status: 'open',
   }
   Object.assign(stripe.checkout.sessions, {
     create: async (options: any) => {
       sessionCount++
       assert.equal(options.mode, 'subscription')
+      assert.equal(options.metadata.terms_version, termsVersion)
+      assert.equal(options.metadata.business, 'true')
+      assert.ok(options.custom_text.submit.message.includes('/refunds'))
       assert.equal(options.locale, 'en')
       assert.equal(options.line_items[0].price, 'price_personal')
       return open
@@ -120,7 +124,7 @@ test('Public discovery is server-rendered, crawlable, lightweight and host-speci
 })
 test('Email codes, handoff, plan limits and signed Stripe subscription transitions', async () => {
   await request('/console/account', undefined, 401)
-  await request('/console/checkout', { plan: 'personal' }, 401)
+  await request('/console/checkout', { plan: 'personal', business: true, termsVersion }, 401)
   const db = await request('/databases', starter, 201)
   const token = new URL(db.claim_url).hash.slice(1)
   await request('/console/claim', { token }, 401)
@@ -141,13 +145,19 @@ test('Email codes, handoff, plan limits and signed Stripe subscription transitio
   for (let i = 0; i < 4; i++) await request('/console/databases', { name: 'db' + i }, 201)
   await request('/console/databases', { name: 'over' }, 409)
   await request('/console/checkout', { plan: 'custom' }, 400)
-  await request('/console/checkout', { plan: 'developer' }, 503)
+  await request('/console/checkout', { plan: 'personal' }, 400)
+  await request('/console/checkout', { plan: 'personal', business: true, termsVersion: 'old' }, 400)
+  await request('/console/checkout', { plan: 'developer', business: true, termsVersion }, 503)
   const [first, second] = await Promise.all([
-    request('/console/checkout', { plan: 'personal' }),
-    request('/console/checkout', { plan: 'personal' }),
+    request('/console/checkout', { plan: 'personal', business: true, termsVersion }),
+    request('/console/checkout', { plan: 'personal', business: true, termsVersion }),
   ])
   assert.equal(first.url, second.url)
   assert.equal(sessionCount, 1)
+  assert.equal(
+    (await store.query('SELECT terms_version FROM checkout_acceptances')).rows[0].terms_version,
+    termsVersion,
+  )
   assert.equal((await request('/console/account')).plan, 'free')
   await event('evt_bad', false)
   assert.equal(syncCount, 0)
@@ -156,7 +166,7 @@ test('Email codes, handoff, plan limits and signed Stripe subscription transitio
   assert.equal(syncCount, 1)
   assert.equal((await request('/console/account')).plan, 'personal')
   await request('/console/databases', { name: 'upgrade' }, 201)
-  await request('/console/checkout', { plan: 'personal' }, 409)
+  await request('/console/checkout', { plan: 'personal', business: true, termsVersion }, 409)
   assert.equal((await request('/console/portal', {})).url, 'https://portal.stripe.test/cus_1')
   priceId = 'price_developer'
   await event('evt_2')

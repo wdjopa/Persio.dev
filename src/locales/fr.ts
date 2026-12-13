@@ -1,5 +1,20 @@
 // French is opt-in. The source strings in the console and API are English.
 export const french = {
+  'Your workspace': 'Votre espace',
+  Workspace: 'Espace',
+  'Create free workspace': 'Créer un espace gratuit',
+  'Create a workspace for your business or sign in with a key you saved earlier. No card required.':
+    'Créez un espace pour votre activité ou utilisez votre clé existante. Aucune carte requise.',
+  'By creating a workspace, you agree to the Terms of Service for business use.':
+    'En créant un espace, vous acceptez les conditions générales réservées aux professionnels.',
+  'Terms of Service': 'Conditions générales',
+  'Privacy Policy': 'Politique de confidentialité',
+  'Cancellation and refunds': 'Résiliation et remboursements',
+  'I subscribe for business use, have authority to do so and agree to the Terms of Service. My plan will renew monthly until canceled.':
+    'Je suis autorisé à souscrire pour un usage professionnel et j’accepte les conditions générales. Mon abonnement sera renouvelé chaque mois jusqu’à sa résiliation.',
+  'Only the Free plan is available right now.': 'Seule l’offre gratuite est disponible pour le moment.',
+  'Accept the current business terms before checkout.':
+    'Acceptez les conditions générales en vigueur avant le paiement.',
   'Preview workspace': 'Espace de test',
   'Save your workspace key': 'Enregistrez votre clé d’accès',
   'Save this key in your password manager. Anyone with the key can access your workspace. We cannot recover it.':

@@ -66,7 +66,7 @@ async function session(skipDemo = false) {
   if (!response.ok)
     throw Object.assign(new Error(localizeError(data.error)), {
       status: response.status,
-      preview: response.headers.get('X-Persio-Auth') === 'preview',
+      auth: response.headers.get('X-Persio-Auth') || 'email',
     })
   return Object.assign(data as Base[], { hosted: response.headers.get('X-Persio-Mode') === 'hosted' })
 }
@@ -112,13 +112,16 @@ function App() {
   const [doc, setDoc] = useState<DocumentRow>()
   const [path, setPath] = useState('')
   const [ready, setReady] = useState(false)
-  const [login, setLogin] = useState<'preview' | 'email'>()
+  const [login, setLogin] = useState<Account['auth']>()
   const [account, setAccount] = useState<Account>()
   async function refreshAccount(sync = false) {
     if (sync) await api('console/sync', 'POST')
     const user = await api<Account>('console/account')
-    user.preview = user.email.endsWith('@preview.invalid')
-    if (user.preview) user.email = t('Preview workspace') + ' · ' + user.email.split('@')[0]
+    if (user.auth === 'workspace' || user.auth === 'preview')
+      user.email =
+        (user.auth === 'workspace' ? t('Workspace') : t('Preview workspace')) +
+        ' · ' +
+        user.email.split('@')[0]
     setAccount(user)
   }
   useEffect(() => {
@@ -150,7 +153,7 @@ function App() {
         setId((list.find((b) => b.id === localStorage.lastDB) ?? list[0])?.id || '')
         setReady(true)
       })
-      .catch((e) => (e.status === 401 ? setLogin(e.preview ? 'preview' : 'email') : setFailure(e.message)))
+      .catch((e) => (e.status === 401 ? setLogin(e.auth) : setFailure(e.message)))
   }, [])
   useEffect(() => {
     if (!id) return
@@ -191,7 +194,7 @@ function App() {
       })
       .catch((e) => {
         if (!stale) {
-          if (e.status === 401 && account) setLogin(account.preview ? 'preview' : 'email')
+          if (e.status === 401 && account) setLogin(account.auth ?? 'email')
           else setFailure(e.message)
         }
       })
@@ -487,7 +490,7 @@ function App() {
       )}
     </Modal>
   )
-  if (login) return <SignIn claim={!!claim} preview={login === 'preview'} />
+  if (login) return <SignIn claim={!!claim} preview={login === 'preview'} workspace={login === 'workspace'} />
   if (ready && !id && !failure)
     return (
       <main className="accountPage">

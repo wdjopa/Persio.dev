@@ -16,7 +16,17 @@ async function get(path, accept = '*/*') {
 const health = await (await get('/healthz')).json()
 assert.ok(health.hosted && health.status === 'ok' && health.service === 'Persio.dev')
 const sitemap = await (await get('/sitemap.xml')).text()
-for (const path of ['/', '/fr', '/docs', '/docs/mcp', '/pricing']) {
+for (const path of [
+  '/',
+  '/fr',
+  '/docs',
+  '/docs/mcp',
+  '/pricing',
+  '/terms',
+  '/privacy',
+  '/refunds',
+  '/legal',
+]) {
   const html = await (await get(path, 'text/html')).text()
   assert.ok(html.includes('rel="canonical" href="' + origin + path + '"'), 'Wrong canonical on ' + path)
   assert.ok(sitemap.includes('<loc>' + origin + path + '</loc>'), 'Missing URL for ' + path)

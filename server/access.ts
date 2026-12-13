@@ -16,10 +16,13 @@ export type Hosted =
       origin: string
       signingKey: string
       proxy?: boolean
+      workspace?: boolean
     } & (
       | { preview: true; billing?: never }
+      | { preview?: false; workspace: true; billing?: Billing }
       | {
           preview?: false
+          workspace?: false
           send: (email: string, code: string, language: 'en' | 'fr') => Promise<void>
           billing?: Billing
         }
@@ -29,9 +32,24 @@ export type Hosted =
 export function hostedConfig(env: NodeJS.ProcessEnv = process.env): Hosted {
   const { PUBLIC_URL, SESSION_SECRET, SMTP_URL, EMAIL_FROM } = env
   const preview = env.PERSIO_PREVIEW === '1'
-  if (!preview && !PUBLIC_URL && !SESSION_SECRET && !SMTP_URL && !env.STRIPE_SECRET_KEY) return undefined
+  const workspace = env.PERSIO_AUTH === 'workspace'
+  if (!preview && !workspace && !PUBLIC_URL && !SESSION_SECRET && !SMTP_URL && !env.STRIPE_SECRET_KEY)
+    return undefined
   if (!PUBLIC_URL || new URL(PUBLIC_URL).origin !== PUBLIC_URL || !PUBLIC_URL.startsWith('https://'))
     throw new Error('PUBLIC_URL must be an HTTPS origin without a trailing slash.')
+  if (workspace) {
+    if (preview || SMTP_URL || EMAIL_FROM || !SESSION_SECRET || SESSION_SECRET.length < 32)
+      throw new Error(
+        'Workspace sign-in requires a dedicated session secret and no preview or SMTP settings.',
+      )
+    return {
+      origin: PUBLIC_URL,
+      signingKey: SESSION_SECRET,
+      proxy: env.TRUST_PROXY === '1',
+      workspace,
+      billing: configureBilling(env),
+    }
+  }
   if (preview) {
     if (!SESSION_SECRET || SESSION_SECRET.length < 32)
       throw new Error('Preview mode requires a session secret of at least 32 characters.')
@@ -81,7 +99,9 @@ export async function browserOwner(store: Storage, req: Request, hosted: Hosted)
     [sign(hosted.signingKey, session)],
   )
   const id = rows[0]?.account_id as string | undefined
-  if (id && id.startsWith('preview_') === !!hosted.preview) return id
+  if (!id) return
+  if (hosted.workspace) return /^(workspace_|preview_)/.test(id) ? id : undefined
+  if (hosted.preview ? id.startsWith('preview_') : id.startsWith('usr_')) return id
 }
 export async function openSession(store: Storage, req: Request, res: Response, hosted: Hosted) {
   const existing = await browserOwner(store, req, hosted)
@@ -112,25 +132,33 @@ export function accountRoutes(app: Express, store: Storage, hosted: NonNullable<
     res.clearCookie(cookie, { httpOnly: true, secure: true, sameSite: 'lax' })
     res.json({ ok: true })
   })
-  if (hosted.preview) {
-    // Preview has its own volume and account namespace. Never accept workspace keys on the email service.
-    app.post('/auth/preview/new', limiter(10, 60), async (req, res) => {
+  if (hosted.preview || hosted.workspace) {
+    // Existing key owners retain their account IDs, sessions, databases and claims on promotion.
+    const path = hosted.workspace ? '/auth/workspace' : '/auth/preview'
+    const prefix = hosted.workspace ? 'wk_' : 'pv_'
+    app.post(path + '/new', limiter(10, 60), async (req, res) => {
       check(req.is('application/json'), 415, 'Use a JSON request.')
-      const key = 'pv_' + random()
+      const key = prefix + random()
       await store.query('INSERT INTO accounts(id,email) VALUES ($1,$2)', [
-        'preview_' + hash(key),
-        random(9) + '@preview.invalid',
+        (hosted.workspace ? 'workspace_' : 'preview_') + hash(key),
+        random(9) + (hosted.workspace ? '@workspace.invalid' : '@preview.invalid'),
       ])
       res.status(201).json({ key })
     })
-    app.post('/auth/preview/login', limiter(20, 15), async (req, res) => {
+    app.post(path + '/login', limiter(20, 15), async (req, res) => {
       const key = req.body?.key
-      check(typeof key === 'string' && /^pv_[a-zA-Z0-9_-]{43}$/.test(key), 401, 'Invalid workspace key.')
+      check(
+        typeof key === 'string' &&
+          /^(pv|wk)_[a-zA-Z0-9_-]{43}$/.test(key) &&
+          (hosted.workspace || key.startsWith('pv_')),
+        401,
+        'Invalid workspace key.',
+      )
       const value = random()
       const { rows } = await store.query(
         `INSERT INTO console_sessions(digest,account_id,expires_at)
          SELECT $1,id,now()+interval '30 days' FROM accounts WHERE id=$2 RETURNING account_id`,
-        [sign(hosted.signingKey, value), 'preview_' + hash(key)],
+        [sign(hosted.signingKey, value), (key.startsWith('wk_') ? 'workspace_' : 'preview_') + hash(key)],
       )
       check(rows.length, 401, 'Invalid workspace key.')
       res.cookie(cookie, value, { httpOnly: true, secure: true, sameSite: 'lax', maxAge: 30 * 86400000 })
@@ -141,7 +169,7 @@ export function accountRoutes(app: Express, store: Storage, hosted: NonNullable<
   const emailField = z.string().trim().toLowerCase().max(254).email()
   app.post('/auth/code', limiter(6, 15), async (req, res) => {
     const email = emailField.parse(req.body?.email)
-    check(!email.endsWith('@preview.invalid'), 400, 'Enter a valid email address.')
+    check(!/@(workspace|preview)[.]invalid$/.test(email), 400, 'Enter a valid email address.')
     const code = String(randomInt(10000000, 100000000))
     const digest = sign(hosted.signingKey, email + ':' + code)
     const { rows } = await store.query(

@@ -16,7 +16,7 @@ npm run build
 npm start
 ```
 
-Open the [console](http://127.0.0.1:4317/app), [API guide](http://127.0.0.1:4317/docs) or [MCP guide](http://127.0.0.1:4317/docs/mcp). Local ownership uses a browser cookie. Keep the same host and browser profile, and export your data before clearing cookies. Hosted installations use email verification. Run only one process per PGlite directory.
+Open the [console](http://127.0.0.1:4317/app), [API guide](http://127.0.0.1:4317/docs) or [MCP guide](http://127.0.0.1:4317/docs/mcp). Local ownership uses a browser cookie. Keep the same host and browser profile, and export your data before clearing cookies. The hosted Devoile service uses private workspace keys. Email-based installations use one-time codes. Run only one process per PGlite directory.
 
 ## Give an agent a database
 
@@ -59,7 +59,7 @@ For MCP, connect a Streamable HTTP client to `http://127.0.0.1:4317/mcp` and cal
 
 ## Hand off ownership
 
-1. Open `claim_url`. On a hosted instance, sign in with the code sent to your email.
+1. Open `claim_url`. On the hosted service, create a workspace and save its private key or sign in with your existing key.
 2. Review the database ID, document count and permissions. Select only the keys you want to keep. Check the initial agent key if that agent should continue working.
 3. Confirm once. The original administrative credential and all unselected keys are revoked together. The link cannot be used again.
 
@@ -75,9 +75,13 @@ The console supports collections, document editing, activity, version restoratio
 
 Hosted limits are shared across an account. Before handoff, each database has 5 MiB and 10,000 calls per month. Local mode allows 50 MiB per database. Incoming documents are limited to 64 KiB. Plan limits apply to active JSON. History and audit records need separate disk capacity. Stripe is optional and disabled by default.
 
+## Hosted service
+
+Devoile operates [Persio.dev](https://persio.devoile.net) for professional use. Review the [Terms of Service](https://persio.devoile.net/terms), [Privacy Policy](https://persio.devoile.net/privacy), [refund policy](https://persio.devoile.net/refunds) and [legal notice](https://persio.devoile.net/legal). The managed deployment uses the [workspace configuration](deploy/COOLIFY.md#production-with-workspace-keys). Use the same workspace key on another device. A Stripe email cannot recover a lost key.
+
 ## Deploy with Coolify
 
-Use the Git repository with the **Docker Compose** build pack, branch `main`, base directory `/` and Compose location `/compose.coolify.yaml`. Route HTTPS to `app` on internal port 4317. Set `DOMAIN`, `SMTP_URL` and `EMAIL_FROM`. Coolify generates the database and session credentials. The [Coolify guide](deploy/COOLIFY.md) covers the domain, Stripe, backups and optional deployment from GitHub Actions.
+For an independent email-based installation, replace the operator information and policies, then use the Git repository with the **Docker Compose** build pack, branch `main`, base directory `/` and Compose location `/compose.coolify.yaml`. Route HTTPS to `app` on internal port 4317. Set `DOMAIN`, `SMTP_URL` and `EMAIL_FROM`. Coolify generates the database and session credentials. The [Coolify guide](deploy/COOLIFY.md) covers the domain, Stripe, backups and optional deployment from GitHub Actions.
 
 ## Develop and verify
 

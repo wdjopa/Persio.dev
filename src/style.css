@@ -1602,3 +1602,30 @@ main.accountPage {
 .authCard .languageSwitch {
   align-self: flex-end;
 }
+.policyLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 12px;
+}
+.policyLinks a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.businessConsent {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 13px;
+  line-height: 1.55;
+  cursor: pointer;
+}
+.businessConsent input {
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  flex: none;
+}
+.authCard .businessNote {
+  font-size: 13px;
+}

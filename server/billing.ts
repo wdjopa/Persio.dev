@@ -4,6 +4,7 @@ import type { SQL, Storage } from './storage.ts'
 import { check } from './model.ts'
 import { accountUsage, currency, plans } from './plans.ts'
 
+export const termsVersion = '2026-12-13'
 type Paid = 'personal' | 'developer'
 export const billingEvents: Stripe.WebhookEndpointCreateParams.EnabledEvent[] = [
   'checkout.session.completed',
@@ -18,6 +19,7 @@ export const billingEvents: Stripe.WebhookEndpointCreateParams.EnabledEvent[] = 
 export type Billing = {
   stripe: Stripe
   portal?: string
+  live?: boolean
   webhookSecret: string
   prices: Record<Paid, string>
 }
@@ -35,6 +37,7 @@ export function configureBilling(env: NodeJS.ProcessEnv): Billing | undefined {
   return {
     stripe: new Stripe(key, { timeout: 10000, maxNetworkRetries: 1 }),
     portal: env.STRIPE_PORTAL_CONFIGURATION || undefined,
+    live: key.includes('_live_'),
     webhookSecret,
     prices: { personal, developer },
   }
@@ -72,6 +75,8 @@ export function stripeWebhook(app: Express, store: Storage, billing: Billing) {
     } catch {
       return res.status(400).json({ error: 'Invalid Stripe signature.' })
     }
+    if (event.livemode !== undefined && billing.live !== undefined && event.livemode !== billing.live)
+      return res.status(400).json({ error: 'Incorrect Stripe mode.' })
     if (billingEvents.some((type) => type === event.type)) {
       const object = event.data.object as { customer?: string }
       if (typeof object.customer === 'string') {
@@ -95,11 +100,12 @@ export function billingRoutes(
   origin: string,
   billing: Billing | undefined,
   identity: (req: Request) => Promise<string | undefined>,
+  auth: 'workspace' | 'email' | 'preview' = 'email',
 ) {
   app.get('/console/account', async (req, res) => {
     const who = await identity(req)
     check(who, 401, 'A valid session is required.')
-    res.json({ ...(await accountUsage(store, who)), billing: !!billing, plans, currency })
+    res.json({ ...(await accountUsage(store, who)), billing: !!billing, plans, currency, auth, termsVersion })
   })
   if (!billing) return
   const { stripe, prices } = billing
@@ -108,6 +114,11 @@ export function billingRoutes(
     check(who, 401, 'A valid session is required.')
     const plan = req.body?.plan
     check(plan === 'personal' || plan === 'developer', 400, 'Unknown plan.')
+    check(
+      req.body?.business === true && req.body?.termsVersion === termsVersion,
+      400,
+      'Accept the current business terms before checkout.',
+    )
     const sku = plan as Paid
     const url = await store.transaction(async (tx) => {
       const [account] = (await tx.query('SELECT * FROM accounts WHERE id=$1 FOR UPDATE', [who])).rows
@@ -119,7 +130,8 @@ export function billingRoutes(
       if (account.checkout_id) {
         const previous = await stripe.checkout.sessions.retrieve(account.checkout_id)
         if (previous.status === 'open' && previous.url) {
-          if (previous.metadata?.plan === sku) return previous.url
+          if (previous.metadata?.plan === sku && previous.metadata.terms_version === termsVersion)
+            return previous.url
           await stripe.checkout.sessions.expire(previous.id)
         }
         check(
@@ -143,7 +155,7 @@ export function billingRoutes(
         account.customer_id ??
         (
           await stripe.customers.create(
-            { email: account.email, metadata: { account: who } },
+            { ...(auth === 'email' ? { email: account.email } : {}), metadata: { account: who } },
             { idempotencyKey: 'customer-' + who },
           )
         ).id
@@ -153,13 +165,27 @@ export function billingRoutes(
           locale: req.body?.language === 'fr' ? 'fr' : 'en',
           customer,
           client_reference_id: who,
-          metadata: { plan: sku },
+          metadata: { plan: sku, terms_version: termsVersion, business: 'true' },
+          billing_address_collection: 'required',
+          customer_update: { name: 'auto', address: 'auto' },
+          custom_text: {
+            submit: {
+              message:
+                'Business subscription. Renews monthly until canceled. [Terms](' +
+                origin +
+                '/terms) · [Privacy](' +
+                origin +
+                '/privacy) · [Refunds](' +
+                origin +
+                '/refunds)',
+            },
+          },
           subscription_data: { metadata: { account: who } },
           line_items: [{ price: prices[sku], quantity: 1 }],
           success_url: origin + '/app?billing=success',
           cancel_url: origin + '/app?billing=cancel',
         },
-        { idempotencyKey: ['checkout', who, sku, account.checkout_id ?? 'initial'].join('-') },
+        { idempotencyKey: ['checkout', termsVersion, who, sku, account.checkout_id ?? 'initial'].join('-') },
       )
       check(checkout.url, 502, 'Checkout session unavailable.')
       await tx.query('UPDATE accounts SET customer_id=$2,checkout_id=$3 WHERE id=$1', [
@@ -167,6 +193,10 @@ export function billingRoutes(
         customer,
         checkout.id,
       ])
+      await tx.query(
+        'INSERT INTO checkout_acceptances(checkout_id,account_id,terms_version,plan) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING',
+        [checkout.id, who, termsVersion, sku],
+      )
       return checkout.url
     })
     res.json({ url })

@@ -1,5 +1,7 @@
 # Deploy Persio.dev
 
+**Operating the hosted workspace service?** Use [managed Stripe setup](COOLIFY.md#managed-stripe-subscriptions). The manual instructions below apply to separate email-based installations.
+
 **Deploying on Coolify?** Follow the [Coolify guide](COOLIFY.md) and select `/compose.coolify.yaml`. Coolify handles HTTPS and routes traffic to the app. Use `sh deploy/preview.sh coolify` to test that definition locally.
 
 The standalone `compose.yaml` stack runs one application process, PostgreSQL 17 and Caddy. Caddy is the only service with published production ports. The domain is a setting. No domain registration, DNS changes, charges or outgoing email are required for the local preview.

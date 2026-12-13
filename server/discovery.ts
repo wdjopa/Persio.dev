@@ -14,10 +14,12 @@ export const pricing = Object.values(plans)
       `- ${p.name}: USD ${p.price}/month, ${p.databases} databases, ${p.storage} MiB storage, ${p.operations} API calls per month.`,
   )
   .join('\n')
-export function guide(origin: string, hosted: boolean, preview = false) {
+export function guide(origin: string, hosted: boolean, preview = false, workspace = false) {
   return `# Persio.dev — JSON databases for AI agents
 
 Persio.dev lets an AI agent create a persistent JSON database and save its first document in a single HTTP request. No account is needed to start. REST, the JavaScript SDK and MCP access the same documents. There is no vector search or SQL interface.
+
+For professional use. Review the [Terms of Service](${origin}/terms) and [Privacy Policy](${origin}/privacy) before sending data. Never purchase a subscription on behalf of a user through an agent.
 
 ## Create and write
 
@@ -46,7 +48,7 @@ Use Streamable HTTP at ${origin}/mcp. Start with create_database or set a Bearer
 
 ## Hand off to the human
 
-Open claim_url, ${preview ? 'have the human create a preview workspace or use their private workspace key' : hosted ? 'verify the owner email by one-time code' : 'use the same browser profile'}, review the name and document count, then confirm. The URL and documents stay the same. The initial admin key is revoked. The owner must explicitly retain the agent key to keep the agent connected. A claimed link cannot be reused.
+Open claim_url, ${preview ? 'have the human create a preview workspace or use their private workspace key' : workspace ? 'have the human create a workspace or sign in with their private workspace key' : hosted ? 'verify the owner email by one-time code' : 'use the same browser profile'}, review the name and document count, then confirm. The URL and documents stay the same. The initial admin key is revoked. The owner must explicitly retain the agent key to keep the agent connected. A claimed link cannot be reused.
 
 ## Limits
 
@@ -193,7 +195,13 @@ export function openapi(origin: string) {
   operation('delete', db + '/keys/{key}', 'revokeKey', 'Revoke a credential. Admin only.')
   return {
     openapi: '3.1.0',
-    info: { title: 'Persio.dev', version: '0.1.0', description: 'JSON document storage for AI agents.' },
+    info: {
+      termsOfService: origin + '/terms',
+      contact: { name: 'Devoile', url: origin + '/legal', email: 'contact@devoile.net' },
+      title: 'Persio.dev',
+      version: '0.1.0',
+      description: 'JSON document storage for AI agents.',
+    },
     servers: [{ url: origin }],
     paths,
     components: { securitySchemes: { bearer: { type: 'http', scheme: 'bearer' } } },

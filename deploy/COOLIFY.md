@@ -4,6 +4,19 @@
 
 Use a **Git application with Docker Compose**. [The Coolify definition](../compose.coolify.yaml) runs the app and PostgreSQL 17. Coolify handles HTTPS and routes traffic to the app. The separate `compose.yaml` includes Caddy for standalone hosts.
 
+## Production with workspace keys
+
+For the Devoile service behind host Caddy, choose `/compose.production.yaml`. Set `PUBLIC_URL` to the external HTTPS origin. The local Caddy route points to `127.0.0.1:14317`. The app and database use the two generated secrets described below. Keep the existing resource UUID, password, session secret and historical volume name when promoting an existing deployment. Take a PostgreSQL backup first. Existing workspace keys and sessions continue to work. A separate email-based installation is documented below.
+
+### Managed Stripe subscriptions
+
+In the application’s **Environment Variables**, enable runtime access and disable build-time access for both Stripe secrets. Enter them only there. Leave them empty to serve Free workspaces. When using an eligible Stripe account authorized to sell the service, set `STRIPE_SECRET_KEY` to its live secret key or a restricted key with the required permissions. Test keys are rejected on this deployment. Never send a secret to a browser or place it in Git. Stripe-hosted Checkout does not require a publishable key.
+
+- For a new installation leave `STRIPE_WEBHOOK_SECRET` blank. On redeployment the server creates or reuses the two monthly USD prices, a billing portal and the event endpoint at `https://<host>/stripe/webhook`. It stores a newly issued webhook secret encrypted with a key derived from the session secret. Keep this secret and the PostgreSQL backup together under separate access controls.
+- If the exact endpoint already exists and its signing secret is unavailable in the database, set `STRIPE_WEBHOOK_SECRET` to its matching signing secret from Stripe Workbench. Supply that value again after a rotation. Preserve the active endpoint and select the snapshot events listed in the [Stripe guide](README.md#stripe-subscriptions).
+- **Redeploy** after saving. Setup needs access to products, prices, portal configurations and webhook endpoints. Runtime operations need customers, subscriptions, Checkout and portal sessions. No payment is created at startup. Verify that logs report `Stripe subscriptions ready.` and test a signed event delivery. If setup fails, checkout stays unavailable. Review server logs, resolve the reported problem and redeploy.
+- The owner confirms business use and the terms before each new checkout. The signed webhook refreshes subscription state from Stripe. A customer can change plans, view invoices, update payment details or cancel at period end under **Account & billing**. Support must verify and process valid refunds in Stripe. Plan changes can create prorations. Ensure the seller’s tax, invoicing, legal disclosure and payout settings are correct before enabling sales. This integration does not file tax returns.
+
 ## 1. Create the application
 
 Select the intended team, project and environment in Coolify, then choose **New Resource** and the public Git repository option. Enter these settings and load the Compose file. See [Coolify's Docker Compose guide](https://coolify.io/docs/applications/builds/docker-compose).

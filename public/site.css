@@ -481,3 +481,36 @@ body {
 .visual {
   grid-template-columns: minmax(0, 1fr);
 }
+footer {
+  height: auto;
+  padding-block: 28px;
+}
+.legal {
+  max-width: 720px;
+}
+.legal h1 {
+  margin-bottom: 32px;
+}
+.legal h2 {
+  font-size: clamp(22px, 2.8vw, 29px);
+}
+.legal p {
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.legalDate {
+  padding-top: 24px;
+  border-top: 1px solid var(--stroke);
+  font-size: 14px;
+}
+.legalLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-top: 24px;
+  font-size: 15px;
+}
+.legalLinks a {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
