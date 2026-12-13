@@ -24,6 +24,9 @@ services:
     init: true
     expose:
       - "4317"
+    # The existing host Caddy can reach this preview across container replacements.
+    ports:
+      - "127.0.0.1:14317:4317"
     depends_on:
       db:
         condition: service_healthy

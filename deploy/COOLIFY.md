@@ -107,3 +107,11 @@ Keep one app replica while notifications and rate limits use process-local state
 For a test deployment, use a separate Coolify application with `/compose.preview.yaml` and set `PUBLIC_URL` to its external HTTPS origin without a trailing slash. Use the same routing and generated secrets as in the production instructions. This runs PostgreSQL on a dedicated volume. Keep test data separate from production. Never point either service at the other service's database.
 
 Only this explicit preview enables workspace keys. At `/app`, create a workspace and save its private key in a password manager before signing in. The server stores a hash and cannot recover lost keys. To return on another device, use the existing key. Open an agent's private claim link to review and accept the database. Preview accounts have a reserved internal identifier under `preview.invalid`, no mail delivery and no payments. Use the database export before retiring the preview. Production uses verified email accounts and a separate volume.
+
+If a host-managed Caddy already serves this machine, use that proxy for HTTPS. The preview publishes its HTTP listener on the host loopback interface only. Reserve `127.0.0.1:14317` for one preview and use Docker Engine 28 or newer. PostgreSQL stays on the private Compose network. Add the following site to the existing Caddyfile, replacing the example hostname with the one in `PUBLIC_URL`. Validate the file and gracefully reload the active Caddy service. Leave other hostnames and existing listeners intact.
+
+```caddyfile
+preview.example.org {
+    reverse_proxy 127.0.0.1:14317
+}
+```
